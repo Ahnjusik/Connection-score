@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     
     <!-- Firebase 코어, 데이터베이스, 인증, 클라우드 메시징 -->
@@ -279,7 +279,7 @@
 
             <div style="margin-top: 20px;">
                 <h4 style="font-size: 14px; margin-bottom: 4px;">📝 4게임 스코어 입력</h4>
-                <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">💡 점수 입력 시 실시간 반영되며, 가로로 스크롤해도 선수명이 고정됩니다. (일부 게임만 친 경우 안 친 게임은 비워두세요)</div>
+                <div style="font-size: 11px; color: #64748b; margin-bottom: 8px;">💡 점수 입력 시 실시간 반영되며, 가로로 스크롤해도 선수명이 고정됩니다. (안 친 게임은 비워두거나 0을 입력하세요 / 1~300점 집계)</div>
                 <div style="overflow-x: auto;">
                     <table class="score-table">
                         <thead>
@@ -454,7 +454,7 @@
                 <div class="game-selector-bar" style="gap: 10px; justify-content: space-between; flex-wrap: wrap; font-size: 12px;">
                     <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                         <label for="statPlayerSelect" style="font-weight: 600;">선수:</label>
-                        <input type="text" id="statPlayerSearch" placeholder="검색" oninput="filterStatPlayerDropdown()" style="padding: 4px; width: 80px; font-size: 12px;">
+                        <input type="text" id="statPlayerSearch" placeholder="검색" oninput="filterStatPlayerDropdown(true)" style="padding: 4px; width: 80px; font-size: 12px;">
                         <select id="statPlayerSelect" onchange="renderIndividualStats()" style="padding: 4px; font-size: 12px; min-width: 90px;"></select>
                     </div>
                     <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -529,9 +529,10 @@
         <div class="card" id="adminDBControlCard" style="border: 2px solid #e2e8f0; background-color: #f8fafc; display: none;">
             <h3 style="margin-top:0; font-size: 14px; color: #0f172a;">💾 데이터베이스 및 권한·푸시 관리 (관리자)</h3>
             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
-                <button class="success" onclick="exportAllDB()" style="padding: 6px 10px; font-size: 12px;">📥 백업 (CSV)</button>
-                <input type="file" id="csvFileInput" accept=".csv" style="display: none;" onchange="importCSV(event)">
-                <button class="secondary" onclick="checkAdminAndExecute(() => document.getElementById('csvFileInput').click())" style="padding: 6px 10px; font-size: 12px;">📤 업로드</button>
+                <button class="success" onclick="exportAllDB()" style="padding: 6px 10px; font-size: 12px;">📥 백업 (JSON·전체복원용)</button>
+                <button class="success" onclick="exportAllCsv()" style="padding: 6px 10px; font-size: 12px; background-color: #15803d;">📥 CSV (엑셀용)</button>
+                <input type="file" id="csvFileInput" accept=".csv,.json" style="display: none;" onchange="importBackupFile(event)">
+                <button class="secondary" onclick="checkAdminAndExecute(() => document.getElementById('csvFileInput').click())" style="padding: 6px 10px; font-size: 12px;">📤 복원/업로드 (JSON·CSV)</button>
                 <button class="secondary" onclick="normalizeAllHistoryDB()" style="background-color: #2563eb; padding: 6px 10px; font-size: 12px;">🔄 DB 에버 일괄교정</button>
                 <button class="secondary" onclick="openMemberFilterModal()" style="background-color: #d97706; padding: 6px 10px; font-size: 12px;">⚙️ 통계제외</button>
                 <button class="secondary" id="manageSubAdminsBtn" onclick="openSubAdminModal()" style="background-color: #7c3aed; padding: 6px 10px; font-size: 12px; display: none;">👑 추가 관리자 지정</button>
@@ -583,13 +584,12 @@
             <button onclick="closePushConfigModal()" class="secondary" style="padding: 3px 8px; font-size: 11px;">✕</button>
         </div>
         <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:8px; border-radius:6px; color:#166534; line-height:1.5;">
+                🔐 보안 강화: 공유 비밀키는 DB에 저장하지 않습니다. GAS가 관리자 로그인 토큰(idToken)을 직접 검증합니다. (이 화면에서 저장하면 기존에 저장된 비밀키도 DB에서 삭제됩니다.)
+            </div>
             <div>
                 <label style="font-weight: 600; display: block; margin-bottom: 4px;">GAS 웹앱 배포 URL:</label>
                 <input type="text" id="gasWebhookUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
-            </div>
-            <div>
-                <label style="font-weight: 600; display: block; margin-bottom: 4px;">공유 비밀키 (PUSH_SECRET):</label>
-                <input type="password" id="gasPushSecretInput" placeholder="GAS 스크립트 속성에 저장한 비밀키">
             </div>
             <div>
                 <label style="font-weight: 600; display: block; margin-bottom: 4px;">Firebase 웹 푸시 인증서 (VAPID Public Key):</label>
@@ -627,9 +627,246 @@
     firebase.initializeApp(_fbConfig);
     const db = firebase.database();
 
+    // ⚠️ 이 값은 화면 표시용일 뿐, 실제 권한은 Firebase 보안 규칙(database.rules.json)이 결정합니다.
+    const PRIMARY_ADMIN_EMAILS = ["natase89@gmail.com"];
+
+    /* ================= 상태 ================= */
+    let players = [];
+    let matchResults = [];
+    let history = [];
+    let liveScores = {};
+    let publishedTeamSettings = { mode: 'current', startMonth: 'all', endMonth: 'all' };
+    let hiddenStatMembers = {};
+    let pendingApprovals = {};
+    let approvedUsers = {};
+    let subAdmins = {};
+    let clubNotices = [];
+    let draftNoticeImages = [];
+    let editingNoticeKey = null;
+    let editingNoticeImages = [];
+    let pushConfig = { gasUrl: '', vapidKey: '' };
+    let currentTeamCount = "4";
+    let isAdmin = false;
+    let isSuperAdmin = false;
+    let isApprovedMember = false;
+    let ownAdminFlag = false;
+    let privilegeInitialized = false;
+    let currentUser = null;
+
+    let prevCustomTeamSpinnerVal = null;
+    let lastPushSentAt = 0;
     let foregroundMessagingInitialized = false;
     let pushEnabledState = false;
+    let toastTimer = null;
 
+    let allPlayerNames = [];
+    let visibleHistoryCount = 3;
+    let isPlayerListExpanded = false;
+    let currentGameTab = 1;
+    let editingHistoryIds = new Set();
+    let draftHistoryAdditions = {};   // { hid: [record,...] }
+    let draftHistoryDeletions = {};   // { hid: Set(recordIndex) }
+    let draftHistoryEdits = {};       // { hid: { 'e3': {g1,g2,g3,g4} } }
+
+    let currentSortColumn = 'avg';
+    let currentSortDirection = 'desc';
+    let statsDirty = true;
+
+    let teamAvgChartInstance = null;
+    let attendanceChartInstance = null;
+    let indivAvgChartInstance = null;
+
+    let memberListenersStarted = false;
+    let adminListenersStarted = false;
+    let authBoundUid = null;
+
+    const pendingLive = {};
+    const liveTimers = {};
+
+    /* ================= 공통 유틸 ================= */
+    function escapeHtml(str) {
+        return String(str === undefined || str === null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function snapToList(snap) {
+        const out = [];
+        snap.forEach(child => {
+            const v = child.val();
+            if (v && typeof v === 'object') out.push({ ...v, _key: child.key });
+        });
+        return out;
+    }
+
+    function stripMeta(obj) {
+        const { _key, isNewDraft, ...rest } = obj;
+        return rest;
+    }
+
+    function isSafeImageSrc(src) {
+        return typeof src === 'string' && src.length < 2000000 &&
+            /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(src);
+    }
+
+    function normalizeNoticeImages(notice) {
+        if (!notice) return [];
+        let list = [];
+        if (Array.isArray(notice.images) && notice.images.length > 0) list = notice.images;
+        else if (notice.images && typeof notice.images === 'object') list = Object.values(notice.images);
+        else if (notice.imageData) list = [notice.imageData];
+        return list.filter(isSafeImageSrc);
+    }
+
+    function monthKey(dateStr) {
+        const m = String(dateStr || '').match(/^(\d{4})[-./](\d{2})/);
+        return m ? `${m[1]}-${m[2]}` : null;
+    }
+
+    function dateSortKey(h) {
+        return String(h.date || '').replace(/[./]/g, '-');
+    }
+
+    function notifPermission() {
+        return ('Notification' in window) ? Notification.permission : 'unsupported';
+    }
+
+    function csvEscape(v) {
+        const s = String(v === undefined || v === null ? '' : v);
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function parseCSV(text) {
+        const rows = [];
+        let row = [], cur = '', q = false;
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (q) {
+                if (c === '"') {
+                    if (text[i + 1] === '"') { cur += '"'; i++; } else q = false;
+                } else cur += c;
+            } else if (c === '"') q = true;
+            else if (c === ',') { row.push(cur); cur = ''; }
+            else if (c === '\n' || c === '\r') {
+                if (c === '\r' && text[i + 1] === '\n') i++;
+                row.push(cur); cur = ''; rows.push(row); row = [];
+            } else cur += c;
+        }
+        if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+        return rows;
+    }
+
+    function downloadBlob(content, filename, type) {
+        const blob = new Blob([content], { type });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    }
+
+    function showInAppToast(title, body) {
+        const toast = document.getElementById('inAppToast');
+        const titleEl = document.getElementById('inAppToastTitle');
+        const bodyEl = document.getElementById('inAppToastBody');
+        if (!toast || !titleEl || !bodyEl) return;
+        titleEl.innerText = title;
+        bodyEl.innerText = body;
+        toast.style.display = 'block';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 5500);
+    }
+
+    function isMemberHidden(name) {
+        if (!name || !hiddenStatMembers) return false;
+        const clean = String(name).trim();
+        if (hiddenStatMembers[clean] === true || hiddenStatMembers[name] === true) return true;
+        return Object.keys(hiddenStatMembers).some(k => hiddenStatMembers[k] === true && k.trim() === clean);
+    }
+
+    function checkPrimaryAdmin(user) {
+        if (!user || !user.email) return false;
+        return user.emailVerified === true && PRIMARY_ADMIN_EMAILS.includes(String(user.email).toLowerCase());
+    }
+
+    function hasAdminPrivilege(user) {
+        if (!user) return false;
+        return checkPrimaryAdmin(user) || ownAdminFlag === true;
+    }
+
+    function getAccurateRecordStats(r) {
+        const g1 = parseFloat(r.g1) || 0;
+        const g2 = parseFloat(r.g2) || 0;
+        const g3 = parseFloat(r.g3) || 0;
+        const g4 = parseFloat(r.g4) || 0;
+        const total = g1 + g2 + g3 + g4;
+        const validGames = (g1 > 0 ? 1 : 0) + (g2 > 0 ? 1 : 0) + (g3 > 0 ? 1 : 0) + (g4 > 0 ? 1 : 0);
+        const avg = validGames > 0 ? parseFloat((total / validGames).toFixed(1)) : 0;
+        return { total, avg, validGames };
+    }
+
+    /* ================= 이벤트 위임 (인라인 onclick 제거: XSS 방지) ================= */
+    const CLICK_ACTIONS = {
+        'approve': el => approveUser(el.dataset.uid),
+        'reject': el => rejectUser(el.dataset.uid),
+        'player-del': el => removePlayer(el.dataset.key),
+        'notice-pin': el => togglePinClubNotice(el.dataset.key),
+        'notice-edit': el => startEditClubNotice(el.dataset.key),
+        'notice-delete': el => deleteClubNotice(el.dataset.key),
+        'notice-save': el => saveEditedClubNotice(el.dataset.key),
+        'notice-cancel': () => cancelEditClubNotice(),
+        'draft-img-del': el => removeDraftNoticeImage(parseInt(el.dataset.idx, 10)),
+        'edit-img-del': el => removeEditingNoticeImageAt(parseInt(el.dataset.idx, 10)),
+        'edit-img-clear': () => clearEditingNoticeImages(),
+        'img-popup': el => openNoticeImagePopup(el.getAttribute('src')),
+        'hist-edit': el => startEditHistory(el.dataset.hid),
+        'hist-save': el => saveEditedHistory(el.dataset.hid),
+        'hist-cancel': el => cancelEditHistory(el.dataset.hid),
+        'hist-img': el => shareHistoryRecordAsImage(el.dataset.hid),
+        'hist-text': el => shareHistoryRecordToKakao(el.dataset.hid),
+        'hist-excel': el => exportToExcel(el.dataset.hid),
+        'hist-del': el => checkAdminAndExecute(() => deleteHistory(el.dataset.hid)),
+        'hist-add': el => stageAddHistoryMember(el.dataset.hid),
+        'hist-row-del': el => stageDeleteHistoryRow(el.dataset.hid, el.dataset.rid)
+    };
+
+    const CHANGE_ACTIONS = {
+        'player-check': el => toggleCheck(el.dataset.key),
+        'player-score': el => updatePlayerScore(el.dataset.key, el.value)
+    };
+
+    document.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-act]');
+        if (!el) return;
+        const fn = CLICK_ACTIONS[el.dataset.act];
+        if (fn) fn(el, e);
+    });
+
+    document.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-change]');
+        if (!el) return;
+        const fn = CHANGE_ACTIONS[el.dataset.change];
+        if (fn) fn(el, e);
+    });
+
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!el.classList || !el.classList.contains('hist-edit-input')) return;
+        const tr = el.closest('tr');
+        if (!tr) return;
+        const vals = {};
+        tr.querySelectorAll('.hist-edit-input').forEach(inp => { vals['g' + inp.dataset.g] = parseFloat(inp.value) || 0; });
+        const stats = getAccurateRecordStats(vals);
+        const totCell = tr.querySelector('.h-tot');
+        const avgCell = tr.querySelector('.h-avg');
+        if (totCell) totCell.innerText = stats.total;
+        if (avgCell) avgCell.innerText = stats.avg.toFixed(1);
+    });
+
+    /* ================= 푸시 알림 ================= */
     function initForegroundPushListener() {
         if (foregroundMessagingInitialized) return;
         try {
@@ -644,7 +881,7 @@
 
                     showInAppToast(title, body);
 
-                    if (Notification.permission === 'granted' && navigator.serviceWorker) {
+                    if (notifPermission() === 'granted' && navigator.serviceWorker) {
                         navigator.serviceWorker.ready.then((reg) => {
                             reg.showNotification(title, {
                                 body: body,
@@ -662,163 +899,10 @@
         }
     }
 
-    let toastTimer = null;
-    function showInAppToast(title, body) {
-        const toast = document.getElementById('inAppToast');
-        const titleEl = document.getElementById('inAppToastTitle');
-        const bodyEl = document.getElementById('inAppToastBody');
-        if (!toast || !titleEl || !bodyEl) return;
-
-        titleEl.innerText = title;
-        bodyEl.innerText = body;
-        toast.style.display = 'block';
-
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 5500);
-    }
-
-    const PRIMARY_ADMIN_EMAILS = ["natase89@gmail.com"];
-
-    let players = [];
-    let matchResults = []; 
-    let history = []; 
-    let liveScores = {}; 
-    let publishedTeamSettings = { mode: 'current', startMonth: 'all', endMonth: 'all' }; 
-    let hiddenStatMembers = {}; 
-    let pendingApprovals = {};
-    let approvedUsers = {};
-    let subAdmins = {};
-    let clubNotices = [];
-    let draftNoticeImages = [];
-    let editingNoticeId = null;
-    let editingNoticeImages = [];
-    let pushConfig = { gasUrl: '', pushSecret: '', vapidKey: '' };
-    let currentTeamCount = "4"; 
-    let isAdmin = false;
-    let isSuperAdmin = false;
-    let currentUser = null;
-    
-    let prevCustomTeamSpinnerVal = null;
-    let lastPushSentAt = 0;
-
-    let allPlayerNames = []; 
-    let visibleHistoryCount = 3; 
-    let isPlayerListExpanded = false;
-    let currentGameTab = 1;
-    let editingHistoryIds = new Set();
-    let draftHistoryAdditions = {};
-    let draftHistoryDeletions = {};
-    
-    let currentSortColumn = 'avg';
-    let currentSortDirection = 'desc';
-    
-    let teamAvgChartInstance = null;
-    let attendanceChartInstance = null;
-    let indivAvgChartInstance = null;
-
-    function escapeHtml(str) {
-        return String(str || '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function normalizeNoticeImages(notice) {
-        if (!notice) return [];
-        if (Array.isArray(notice.images) && notice.images.length > 0) {
-            return notice.images.filter(Boolean);
-        }
-        if (notice.imageData) {
-            return [notice.imageData];
-        }
-        return [];
-    }
-
-    function isMemberHidden(name) {
-        if (!name || !hiddenStatMembers) return false;
-        const clean = String(name).trim();
-        if (hiddenStatMembers[clean] === true || hiddenStatMembers[name] === true) return true;
-        return Object.keys(hiddenStatMembers).some(k => hiddenStatMembers[k] === true && k.trim() === clean);
-    }
-
-    function hasAdminPrivilege(user) {
-        if (!user) return false;
-        const emailLower = String(user.email || '').toLowerCase();
-        if (PRIMARY_ADMIN_EMAILS.includes(emailLower)) return true;
-        if (user.uid && subAdmins && subAdmins[user.uid] === true) return true;
-        return false;
-    }
-
-    function checkPrimaryAdmin(user) {
-        if (!user || !user.email) return false;
-        return PRIMARY_ADMIN_EMAILS.includes(String(user.email).toLowerCase());
-    }
-
-    function getAccurateRecordStats(r) {
-        const g1 = parseFloat(r.g1) || 0;
-        const g2 = parseFloat(r.g2) || 0;
-        const g3 = parseFloat(r.g3) || 0;
-        const g4 = parseFloat(r.g4) || 0;
-        const total = g1 + g2 + g3 + g4;
-        const validGames = (g1 > 0 ? 1 : 0) + (g2 > 0 ? 1 : 0) + (g3 > 0 ? 1 : 0) + (g4 > 0 ? 1 : 0);
-        const avg = validGames > 0 ? parseFloat((total / validGames).toFixed(1)) : 0;
-        return { total, avg, validGames };
-    }
-
-    function normalizeAllHistoryDB(silent = false) {
-        if (!isAdmin) return;
-        let changedCount = 0;
-        history.forEach(h => {
-            if (!Array.isArray(h.records)) return;
-            h.records.forEach(r => {
-                const stats = getAccurateRecordStats(r);
-                const newAvgStr = stats.avg.toFixed(1);
-                if (Number(r.total) !== stats.total || String(r.avg) !== newAvgStr) {
-                    r.total = stats.total;
-                    r.avg = newAvgStr;
-                    changedCount++;
-                }
-            });
-            h.records.sort((a, b) => b.total - a.total);
-        });
-
-        if (changedCount > 0) {
-            syncHistoryToDB();
-            if (!silent) alert(`총 ${changedCount}건의 과거 기록 에버리지 및 총점이 DB에 일괄 교정되었습니다.`);
-        } else if (!silent) {
-            alert('모든 DB 기록이 이미 최신 계산식과 일치합니다.');
-        }
-    }
-
-    function loginWithGoogle() {
-        const provider = new firebase.auth.GoogleAuthProvider();
-        firebase.auth().signInWithPopup(provider).catch((error) => {
-            console.error("로그인 에러:", error);
-            alert("로그인 중 오류가 발생했습니다: " + error.message);
-        });
-    }
-
-    function registerNewGoogleUser(user) {
-        const name = prompt("본인의 클럽 회원 이름을 정확히 입력해주세요:\n(입력 후 관리자가 승인하면 즉시 입장됩니다)", user.displayName || "");
-        if (!name || !name.trim()) { firebase.auth().signOut(); return; }
-        
-        const cleanName = name.trim().slice(0, 20);
-        db.ref('bowling_pendingApprovals/' + user.uid).set({
-            name: cleanName,
-            email: user.email || '',
-            requestedAt: new Date().toLocaleString()
-        }).then(() => {
-            currentUser = { uid: user.uid, id: user.uid, name: cleanName, email: user.email || '' };
-            checkAuthAndRender();
-        });
-    }
-
     function updatePushButtonUI() {
         const btn = document.getElementById('pushEnableBtn');
         if (!btn) return;
-        if (pushEnabledState && Notification.permission === 'granted') {
+        if (pushEnabledState && notifPermission() === 'granted') {
             btn.innerText = '🔔 알림 설정됨';
             btn.style.background = '#16a34a';
         } else {
@@ -831,440 +915,14 @@
         if (!uid) return;
         db.ref(`bowling_fcmTokens/${uid}`).once('value').then((snap) => {
             const val = snap.val();
-            if (snap.exists() && val && val.token && val.enabled !== false && Notification.permission === 'granted') {
+            if (snap.exists() && val && val.token && val.enabled !== false && notifPermission() === 'granted') {
                 pushEnabledState = true;
                 initForegroundPushListener();
             } else {
                 pushEnabledState = false;
             }
             updatePushButtonUI();
-        });
-    }
-
-    window.onload = async function() {
-        initForegroundPushListener();
-
-        firebase.auth().onAuthStateChanged((user) => {
-            if (user) {
-                const uid = user.uid;
-                const email = user.email || '';
-                isSuperAdmin = checkPrimaryAdmin(user);
-
-                db.ref('bowling_approvedKakaoIds/' + uid).once('value').then((snap) => {
-                    const approvedName = snap.val();
-                    if (isSuperAdmin) {
-                        const displayName = approvedName || user.displayName || '기본 관리자';
-                        if (!approvedName) {
-                            db.ref('bowling_approvedKakaoIds/' + uid).set(displayName);
-                        }
-                        currentUser = { uid, id: uid, name: displayName, email };
-                        isAdmin = true;
-                        checkAuthAndRender();
-                        checkExistingPushTokenStatus(uid);
-                    } else if (approvedName) {
-                        currentUser = { uid, id: uid, name: approvedName, email };
-                        isAdmin = hasAdminPrivilege(currentUser);
-                        checkAuthAndRender();
-                        checkExistingPushTokenStatus(uid);
-                    } else {
-                        db.ref('bowling_pendingApprovals/' + uid).once('value').then((pSnap) => {
-                            if (pSnap.exists()) {
-                                currentUser = { uid, id: uid, name: pSnap.val().name, email };
-                                checkAuthAndRender();
-                            } else {
-                                registerNewGoogleUser(user);
-                            }
-                        });
-                    }
-                });
-            } else {
-                currentUser = null;
-                isAdmin = false;
-                isSuperAdmin = false;
-                pushEnabledState = false;
-                updatePushButtonUI();
-                checkAuthAndRender();
-            }
-        });
-
-        db.ref('bowling_approvedKakaoIds').on('value', (snapshot) => {
-            approvedUsers = snapshot.val() || {};
-            if (currentUser) checkAuthAndRender();
-        });
-
-        db.ref('bowling_admins').on('value', (snapshot) => {
-            subAdmins = snapshot.val() || {};
-            if (currentUser) {
-                if (!hasAdminPrivilege(currentUser)) isAdmin = false;
-                checkAuthAndRender();
-            }
-        });
-
-        db.ref('bowling_pendingApprovals').on('value', (snapshot) => {
-            pendingApprovals = snapshot.val() || {};
-            if (currentUser) checkAuthAndRender();
-            renderPendingApprovals();
-        });
-
-        db.ref('bowling_notices').on('value', (snapshot) => {
-            const raw = snapshot.val() || [];
-            clubNotices = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-            clubNotices.sort((a, b) => {
-                const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
-                if (pinDiff !== 0) return pinDiff;
-                return (b.id || 0) - (a.id || 0);
-            });
-            renderClubNotices();
-        });
-
-        db.ref('bowling_pushConfig').on('value', (snapshot) => {
-            pushConfig = snapshot.val() || { gasUrl: '', pushSecret: '', vapidKey: '' };
-        });
-
-        db.ref('bowling_players').on('value', (snapshot) => {
-            players = snapshot.val() || [];
-            populateTargetMonthSelect();
-            renderPlayerList();
-            updateStatistics();
-            document.getElementById('loadingMsg').style.display = 'none';
-        });
-
-        db.ref('bowling_history').on('value', (snapshot) => {
-            const rawData = snapshot.val() || [];
-            if (Array.isArray(rawData)) {
-                history = rawData.filter(h => h && h.date && Array.isArray(h.records));
-            } else {
-                history = Object.values(rawData).filter(h => h && h.date && Array.isArray(h.records));
-            }
-            if (isAdmin) normalizeAllHistoryDB(true);
-            populateTargetMonthSelect();
-            populateHistoryMonthDropdown();
-            populateHistoryTeamRangeSelects();
-            populateAttendanceMonthSelects();
-            populateIndivMonthSelects();
-            populateClubStatMonthSelects();
-            renderPlayerList();
-            renderHistory();
-            updateStatistics();
-        });
-
-        db.ref('bowling_hiddenStatMembers').on('value', (snapshot) => {
-            const rawHidden = snapshot.val() || {};
-            const normalizedHidden = {};
-            Object.keys(rawHidden).forEach(k => {
-                if (rawHidden[k] === true) normalizedHidden[k.trim()] = true;
-            });
-            hiddenStatMembers = normalizedHidden;
-            updateStatistics();
-        });
-
-        db.ref('bowling_teamCount').on('value', (snapshot) => {
-            const count = snapshot.val();
-            if (count) {
-                currentTeamCount = String(count);
-                updateTeamCountUI(currentTeamCount);
-            }
-        });
-
-        db.ref('bowling_publishedTeamSettings').on('value', (snapshot) => {
-            const settings = snapshot.val();
-            if (settings) {
-                publishedTeamSettings = settings;
-                updatePublishedModeUI();
-                computeAndRenderTeams();
-            }
-        });
-
-        db.ref('bowling_liveScores').on('value', (snapshot) => {
-            liveScores = snapshot.val() || {};
-            const activePlayers = players.filter(p => p.checked);
-            if (activePlayers.length > 0 && document.getElementById('resultCard').style.display === 'block') {
-                updateScoreTableInputsFromLive(activePlayers);
-            }
-        });
-
-        db.ref('bowling_matchActive').on('value', (snapshot) => {
-            const isActive = snapshot.val();
-            if (isActive) {
-                db.ref('bowling_activePlayers').once('value', (snap) => {
-                    const activeList = snap.val() || players.filter(p => p.checked);
-                    matchResults = activeList;
-                    renderScoreTable(matchResults);
-                    populateHistoryTeamRangeSelects();
-                    document.getElementById('waitingNoticeCard').style.display = 'none';
-                    document.getElementById('resultCard').style.display = 'block';
-                });
-            } else {
-                document.getElementById('resultCard').style.display = 'none';
-                document.getElementById('waitingNoticeCard').style.display = 'block';
-            }
-        });
-    };
-
-    function handleCustomTeamSpinnerInput(inputEl) {
-        const raw = inputEl.value;
-        if (raw === '') {
-            prevCustomTeamSpinnerVal = null;
-            return;
-        }
-        const num = parseInt(raw, 10);
-        if (isNaN(num)) return;
-
-        if (num <= 1) {
-            inputEl.value = '2';
-            prevCustomTeamSpinnerVal = 2;
-            return;
-        }
-        prevCustomTeamSpinnerVal = num;
-    }
-
-    function applyCustomTeamCount(rawVal) {
-        const inputEl = document.getElementById('customTeamCountInput');
-        const trimmed = String(rawVal || '').trim();
-        const parsed = parseInt(trimmed, 10);
-
-        if (trimmed === '' || isNaN(parsed) || parsed <= 1) {
-            if (inputEl) inputEl.value = '2';
-            prevCustomTeamSpinnerVal = 2;
-            changeTeamCount('2');
-            return;
-        }
-        prevCustomTeamSpinnerVal = parsed;
-        changeTeamCount(String(parsed));
-    }
-
-    function changeTeamCount(val) {
-        if (!val) return;
-        currentTeamCount = String(val);
-        updateTeamCountUI(currentTeamCount);
-        db.ref('bowling_teamCount').set(currentTeamCount);
-        updateAuthUI();
-        computeAndRenderTeams();
-    }
-
-    function updateTeamCountUI(val) {
-        const strVal = String(val);
-        const quickBtns = document.querySelectorAll('.team-count-btn');
-        let matchedQuick = false;
-        quickBtns.forEach(btn => {
-            if (btn.getAttribute('data-value') === strVal) {
-                btn.classList.add('active');
-                matchedQuick = true;
-            } else {
-                btn.classList.remove('active');
-            }
-        });
-        const customInput = document.getElementById('customTeamCountInput');
-        if (customInput) {
-            if (!matchedQuick && strVal !== 'solo') {
-                customInput.value = strVal;
-                prevCustomTeamSpinnerVal = parseInt(strVal, 10) || 2;
-                customInput.classList.add('active');
-            } else {
-                customInput.value = '';
-                prevCustomTeamSpinnerVal = null;
-                customInput.classList.remove('active');
-            }
-        }
-    }
-
-    function applyAvgPreset(presetKey) {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-        const activeBtn = document.getElementById(`preset_${presetKey}`);
-        if (activeBtn) activeBtn.classList.add('active');
-
-        const startSelect = document.getElementById('targetStartMonthSelect');
-        const endSelect = document.getElementById('targetEndMonthSelect');
-        if (!startSelect || !endSelect) return;
-
-        const months = Array.from(startSelect.options)
-            .map(o => o.value)
-            .filter(v => v && v !== 'all')
-            .sort();
-
-        if (presetKey === 'all' || months.length === 0) {
-            startSelect.value = 'all';
-            endSelect.value = 'all';
-        } else {
-            const countMap = { '1m': 1, '3m': 3, '6m': 6 };
-            const n = countMap[presetKey] || 3;
-            const startIdx = Math.max(0, months.length - n);
-            startSelect.value = months[startIdx];
-            endSelect.value = months[months.length - 1];
-        }
-        refreshPlayerScoresByMonth();
-    }
-
-    function onTargetMonthManualChange() {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-        refreshPlayerScoresByMonth();
-    }
-
-    function logoutSession() {
-        firebase.auth().signOut().then(() => {
-            isAdmin = false;
-            isSuperAdmin = false;
-            currentUser = null;
-            location.reload();
-        });
-    }
-
-    function checkAuthAndRender() {
-        if (!currentUser) {
-            document.getElementById('authOverlay').style.display = 'flex';
-            document.getElementById('loginCardView').style.display = 'block';
-            document.getElementById('pendingCardView').style.display = 'none';
-            document.getElementById('mainContainer').style.display = 'none';
-            return;
-        }
-
-        const isApproved = isSuperAdmin || approvedUsers[currentUser.uid] || Object.values(approvedUsers).includes(currentUser.name);
-        if (isApproved) {
-            document.getElementById('authOverlay').style.display = 'none';
-            document.getElementById('mainContainer').style.display = 'block';
-            document.getElementById('userInfoDisplay').innerText = `(${currentUser.name})`;
-            updateAuthUI();
-            return;
-        }
-
-        document.getElementById('authOverlay').style.display = 'flex';
-        document.getElementById('loginCardView').style.display = 'none';
-        document.getElementById('pendingCardView').style.display = 'block';
-        document.getElementById('mainContainer').style.display = 'none';
-        document.getElementById('pendingNameDisplay').innerText = currentUser.name;
-    }
-
-    function toggleAuthMode() {
-        if (!hasAdminPrivilege(currentUser)) {
-            alert('관리자 권한이 지정된 구글 계정만 관리자 모드로 전환할 수 있습니다.');
-            return;
-        }
-        isAdmin = !isAdmin;
-        if (!isAdmin) {
-            editingHistoryIds.clear();
-            draftHistoryAdditions = {};
-            draftHistoryDeletions = {};
-            editingNoticeId = null;
-            editingNoticeImages = [];
-        } else {
-            normalizeAllHistoryDB(true);
-        }
-        updateAuthUI();
-        renderHistory();
-    }
-
-    function updateAuthUI() {
-        const indicator = document.getElementById('modeIndicator');
-        const switchBtn = document.getElementById('authSwitchBtn');
-        const adminControlCard = document.getElementById('adminControlCard');
-        const adminDBControlCard = document.getElementById('adminDBControlCard');
-        const adminNoticeComposeCard = document.getElementById('adminNoticeComposeCard');
-        const saveRecordContainer = document.getElementById('saveRecordContainer');
-        const cancelMatchBtn = document.getElementById('cancelMatchBtn');
-        const adminTeamControlPanel = document.getElementById('adminTeamControlPanel');
-        const manageSubAdminsBtn = document.getElementById('manageSubAdminsBtn');
-        const configurePushBtn = document.getElementById('configurePushBtn');
-
-        const canBeAdmin = hasAdminPrivilege(currentUser);
-        if (switchBtn) switchBtn.style.display = canBeAdmin ? 'inline-block' : 'none';
-
-        let isSolo = currentTeamCount === 'solo';
-
-        if (isAdmin && canBeAdmin) {
-            indicator.innerText = isSuperAdmin ? "👑 기본 관리자" : "🛡️ 추가 관리자";
-            indicator.style.color = "#16a34a";
-            switchBtn.innerText = "일반 전환";
-            adminControlCard.style.display = 'block';
-            adminDBControlCard.style.display = 'block';
-            if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'block';
-            if (saveRecordContainer) saveRecordContainer.style.display = 'block';
-            if (cancelMatchBtn) cancelMatchBtn.style.display = 'inline-block';
-            if (adminTeamControlPanel) adminTeamControlPanel.style.display = isSolo ? 'none' : 'block';
-            if (manageSubAdminsBtn) manageSubAdminsBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
-            if (configurePushBtn) configurePushBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
-        } else {
-            indicator.innerText = "👤 일반 회원";
-            indicator.style.color = "var(--primary-color)";
-            if (canBeAdmin) switchBtn.innerText = "관리자 전환";
-            adminControlCard.style.display = 'none';
-            adminDBControlCard.style.display = 'none';
-            if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'none';
-            if (saveRecordContainer) saveRecordContainer.style.display = 'none'; 
-            if (cancelMatchBtn) cancelMatchBtn.style.display = 'none';
-            if (adminTeamControlPanel) adminTeamControlPanel.style.display = 'none';
-            if (manageSubAdminsBtn) manageSubAdminsBtn.style.display = 'none';
-            if (configurePushBtn) configurePushBtn.style.display = 'none';
-        }
-        renderClubNotices();
-    }
-
-    function checkAdminAndExecute(callback) {
-        if (isAdmin && hasAdminPrivilege(currentUser)) {
-            callback();
-        } else {
-            alert('관리자 권한이 필요합니다.');
-        }
-    }
-
-    function openSubAdminModal() {
-        if (!isSuperAdmin) return alert('기본 관리자만 추가 관리자를 지정할 수 있습니다.');
-        const uids = Object.keys(approvedUsers || {});
-        if (uids.length === 0) return alert('승인된 회원이 없습니다.');
-
-        document.getElementById('subAdminListContainer').innerHTML = uids.map(uid => {
-            const name = approvedUsers[uid];
-            const isChecked = subAdmins && subAdmins[uid] === true;
-            const isSelf = currentUser && currentUser.uid === uid;
-            return `
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: white; border-radius: 6px; margin-bottom: 5px; border: 1px solid var(--border-color);">
-                    <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%;">
-                        <input type="checkbox" class="sub-admin-chk" data-uid="${uid}" ${isChecked || isSelf ? 'checked' : ''} ${isSelf ? 'disabled' : ''} style="width: 16px; height: 16px;">
-                        <strong>${escapeHtml(name)}</strong> ${isSelf ? '<span class="auto-badge">기본 관리자</span>' : ''}
-                    </label>
-                </div>
-            `;
-        }).join('');
-        document.getElementById('subAdminModal').style.display = 'flex';
-    }
-
-    function closeSubAdminModal() { document.getElementById('subAdminModal').style.display = 'none'; }
-
-    function saveSubAdmins() {
-        if (!isSuperAdmin) return;
-        let nextAdmins = {};
-        document.querySelectorAll('.sub-admin-chk').forEach(chk => {
-            const uid = chk.getAttribute('data-uid');
-            if (chk.checked && uid && (!currentUser || uid !== currentUser.uid)) {
-                nextAdmins[uid] = true;
-            }
-        });
-        db.ref('bowling_admins').set(nextAdmins).then(() => {
-            closeSubAdminModal();
-            alert('추가 관리자 권한 설정이 저장되었습니다.');
-        });
-    }
-
-    function openPushConfigModal() {
-        if (!isSuperAdmin) return alert('기본 관리자만 푸시 서버 설정을 변경할 수 있습니다.');
-        document.getElementById('gasWebhookUrlInput').value = pushConfig.gasUrl || '';
-        document.getElementById('gasPushSecretInput').value = pushConfig.pushSecret || '';
-        document.getElementById('fcmVapidKeyInput').value = pushConfig.vapidKey || '';
-        document.getElementById('pushConfigModal').style.display = 'flex';
-    }
-
-    function closePushConfigModal() { document.getElementById('pushConfigModal').style.display = 'none'; }
-
-    function savePushConfig() {
-        if (!isSuperAdmin) return;
-        const nextCfg = {
-            gasUrl: document.getElementById('gasWebhookUrlInput').value.trim(),
-            pushSecret: document.getElementById('gasPushSecretInput').value.trim(),
-            vapidKey: document.getElementById('fcmVapidKeyInput').value.trim()
-        };
-        db.ref('bowling_pushConfig').set(nextCfg).then(() => {
-            closePushConfigModal();
-            alert('푸시 서버 설정이 저장되었습니다.');
-        });
+        }).catch(() => { pushEnabledState = false; updatePushButtonUI(); });
     }
 
     async function togglePushNotifications() {
@@ -1279,9 +937,7 @@
                     const tokenOptions = { serviceWorkerRegistration: swReg };
                     if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
                     const currentToken = await messaging.getToken(tokenOptions).catch(() => null);
-                    if (currentToken) {
-                        await messaging.deleteToken(currentToken).catch(() => {});
-                    }
+                    if (currentToken) await messaging.deleteToken(currentToken).catch(() => {});
                 }
                 await db.ref(`bowling_fcmTokens/${currentUser.uid}`).remove();
                 pushEnabledState = false;
@@ -1294,7 +950,7 @@
             return;
         }
 
-        if (!('Notification' in window)) return alert('이 브라우저는 푸시 알림을 지원하지 않습니다.');
+        if (!('Notification' in window)) return alert('이 브라우저는 푸시 알림을 지원하지 않습니다.\n(아이폰은 홈 화면에 앱을 추가한 뒤 실행해 주세요.)');
 
         try {
             const permission = await Notification.requestPermission();
@@ -1333,23 +989,22 @@
     }
 
     async function triggerGasPushNotification({ targetType, attendeeNames, title, body }) {
-        if (!isAdmin || !hasAdminPrivilege(currentUser)) return;
-        if (!pushConfig || !pushConfig.gasUrl || !pushConfig.pushSecret) return;
+        if (!isAdmin || !hasAdminPrivilege(currentUser)) return 'skip';
+        if (!pushConfig || !pushConfig.gasUrl) {
+            showInAppToast('푸시 미설정', '푸시 서버(GAS) URL이 설정되지 않아 알림을 보내지 못했습니다.');
+            return 'skip';
+        }
 
-        const now = Date.now();
-        if (now - lastPushSentAt < 3000) return;
-        lastPushSentAt = now;
+        const wait = 3000 - (Date.now() - lastPushSentAt);
+        if (wait > 0) await new Promise(r => setTimeout(r, wait));
+        lastPushSentAt = Date.now();
 
         try {
-            const idToken = await firebase.auth().currentUser.getIdToken();
-            await fetch(pushConfig.gasUrl, {
+            const idToken = await firebase.auth().currentUser.getIdToken(true);
+            const res = await fetch(pushConfig.gasUrl, {
                 method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({
-                    secret: pushConfig.pushSecret,
-                    senderUid: currentUser.uid,
-                    senderEmail: currentUser.email,
                     idToken: idToken,
                     targetType: targetType,
                     attendeeNames: attendeeNames || [],
@@ -1357,11 +1012,435 @@
                     body: body
                 })
             });
+            const data = await res.json();
+            if (data && data.ok) {
+                showInAppToast('푸시 발송 완료', `${data.sent || 0}명에게 발송 (실패 ${data.failed || 0})`);
+                return 'ok';
+            }
+            showInAppToast('푸시 발송 실패', '서버 응답: ' + ((data && data.error) || '알 수 없음'));
+            return 'fail';
         } catch (e) {
-            console.error('GAS 푸시 발송 요청 실패:', e);
+            console.error('GAS 푸시 발송 요청 오류:', e);
+            showInAppToast('푸시 요청 전송됨', '응답을 확인할 수 없습니다. 알림이 도착했는지 확인해 주세요.');
+            return 'unknown';
         }
     }
 
+    /* ================= 인증 / 권한 ================= */
+    function loginWithGoogle() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        firebase.auth().signInWithPopup(provider).catch((error) => {
+            console.error("로그인 에러:", error);
+            alert("로그인 중 오류가 발생했습니다: " + error.message);
+        });
+    }
+
+    function registerNewGoogleUser(user) {
+        const name = prompt("본인의 클럽 회원 이름을 정확히 입력해주세요:\n(입력 후 관리자가 승인하면 즉시 입장됩니다)", user.displayName || "");
+        if (!name || !name.trim()) { firebase.auth().signOut().then(() => location.reload()); return; }
+
+        const cleanName = name.trim().slice(0, 20);
+        db.ref('bowling_pendingApprovals/' + user.uid).set({
+            name: cleanName,
+            email: user.email || '',
+            requestedAt: new Date().toLocaleString()
+        }).then(() => {
+            currentUser.name = cleanName;
+            checkAuthAndRender();
+        }).catch(err => alert('가입 신청 중 오류가 발생했습니다: ' + err.message));
+    }
+
+    function bindUserListeners(user) {
+        const uid = user.uid;
+        const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
+
+        db.ref('bowling_admins/' + uid).on('value', (snap) => {
+            ownAdminFlag = snap.val() === true;
+            applyPrivileges();
+        }, warn('admins/self'));
+
+        let registerChecked = false;
+        db.ref('bowling_approvedKakaoIds/' + uid).on('value', (snap) => {
+            const approvedName = snap.val();
+            if (approvedName) {
+                isApprovedMember = true;
+                currentUser.name = String(approvedName);
+                applyPrivileges();
+                checkAuthAndRender();
+                startMemberListeners();
+                checkExistingPushTokenStatus(uid);
+                return;
+            }
+
+            isApprovedMember = false;
+            if (isSuperAdmin) {
+                db.ref('bowling_approvedKakaoIds/' + uid).set((user.displayName || '기본 관리자').slice(0, 20));
+                return;
+            }
+            if (registerChecked) { checkAuthAndRender(); return; }
+            registerChecked = true;
+            db.ref('bowling_pendingApprovals/' + uid).once('value').then((p) => {
+                if (p.exists()) {
+                    currentUser.name = (p.val() && p.val().name) || '';
+                    checkAuthAndRender();
+                } else {
+                    registerNewGoogleUser(user);
+                }
+            });
+        }, warn('approved/self'));
+    }
+
+    function applyPrivileges() {
+        const can = hasAdminPrivilege(currentUser);
+        if (!can) {
+            isAdmin = false;
+            privilegeInitialized = false;
+        } else if (!privilegeInitialized) {
+            isAdmin = true;
+            privilegeInitialized = true;
+        }
+        if (can && isApprovedMember) startAdminListeners();
+        if (currentUser && isApprovedMember) updateAuthUI();
+    }
+
+    function startAdminListeners() {
+        if (adminListenersStarted) return;
+        adminListenersStarted = true;
+        const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
+
+        db.ref('bowling_pendingApprovals').on('value', (snapshot) => {
+            pendingApprovals = snapshot.val() || {};
+            renderPendingApprovals();
+        }, warn('pendingApprovals'));
+
+        db.ref('bowling_approvedKakaoIds').on('value', (snapshot) => {
+            approvedUsers = snapshot.val() || {};
+        }, warn('approvedKakaoIds'));
+
+        if (isSuperAdmin) {
+            db.ref('bowling_admins').on('value', (snapshot) => {
+                subAdmins = snapshot.val() || {};
+            }, warn('admins'));
+        }
+    }
+
+    function syncAdminTeamControlUI(settings) {
+        if (!settings) return;
+        const radio = document.querySelector(`input[name="teamMode"][value="${settings.mode || 'current'}"]`);
+        if (radio) radio.checked = true;
+        toggleTeamMode();
+        const hs = document.getElementById('historyStartMonth');
+        const he = document.getElementById('historyEndMonth');
+        if (hs && settings.startMonth && Array.from(hs.options).some(o => o.value === settings.startMonth)) {
+            hs.value = settings.startMonth;
+        }
+        if (he && settings.endMonth && Array.from(he.options).some(o => o.value === settings.endMonth)) {
+            he.value = settings.endMonth;
+        }
+    }
+
+    function startMemberListeners() {
+        if (memberListenersStarted) return;
+        memberListenersStarted = true;
+        const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
+
+        db.ref('bowling_pushConfig').on('value', (snapshot) => {
+            pushConfig = Object.assign({ gasUrl: '', vapidKey: '' }, snapshot.val() || {});
+        }, warn('pushConfig'));
+
+        // 최근 50개 공지만 구독하여 초기 로딩 트래픽 절감
+        db.ref('bowling_notices').limitToLast(50).on('value', (snapshot) => {
+            clubNotices = snapToList(snapshot);
+            clubNotices.sort((a, b) => {
+                const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+                if (pinDiff !== 0) return pinDiff;
+                return (Number(b.id) || 0) - (Number(a.id) || 0);
+            });
+            if (editingNoticeKey === null) renderClubNotices();
+        }, warn('notices'));
+
+        db.ref('bowling_players').on('value', (snapshot) => {
+            players = snapToList(snapshot);
+            fillRangeSelects('targetStartMonthSelect', 'targetEndMonthSelect', { allOption: true, suffix: '월' });
+            renderPlayerList();
+            updateStatistics();
+            document.getElementById('loadingMsg').style.display = 'none';
+        }, warn('players'));
+
+        db.ref('bowling_history').on('value', (snapshot) => {
+            history = snapToList(snapshot)
+                .filter(h => h.date && h.records)
+                .map(h => {
+                    if (!Array.isArray(h.records)) h.records = Object.values(h.records).filter(Boolean);
+                    return h;
+                });
+            history.sort((a, b) => dateSortKey(b).localeCompare(dateSortKey(a)) || (Number(b.id) || 0) - (Number(a.id) || 0));
+
+            fillRangeSelects('targetStartMonthSelect', 'targetEndMonthSelect', { allOption: true, suffix: '월' });
+            populateHistoryMonthDropdown();
+            fillRangeSelects('historyStartMonth', 'historyEndMonth', { emptyValue: 'all' });
+            syncAdminTeamControlUI(publishedTeamSettings);
+            renderPlayerList();
+            if (editingHistoryIds.size === 0) filterHistory();
+            updateStatistics();
+            document.getElementById('loadingMsg').style.display = 'none';
+        }, warn('history'));
+
+        db.ref('bowling_hiddenStatMembers').on('value', (snapshot) => {
+            const rawHidden = snapshot.val() || {};
+            const normalizedHidden = {};
+            Object.keys(rawHidden).forEach(k => {
+                if (rawHidden[k] === true) normalizedHidden[k.trim()] = true;
+            });
+            hiddenStatMembers = normalizedHidden;
+            updateStatistics();
+        }, warn('hiddenStatMembers'));
+
+        db.ref('bowling_teamCount').on('value', (snapshot) => {
+            const count = snapshot.val();
+            if (count) {
+                currentTeamCount = String(count);
+                updateTeamCountUI(currentTeamCount);
+                updateAuthUI();
+                computeAndRenderTeams();
+            }
+        }, warn('teamCount'));
+
+        db.ref('bowling_publishedTeamSettings').on('value', (snapshot) => {
+            const settings = snapshot.val();
+            if (settings) {
+                publishedTeamSettings = settings;
+                updatePublishedModeUI();
+                syncAdminTeamControlUI(publishedTeamSettings);
+                computeAndRenderTeams();
+            }
+        }, warn('publishedTeamSettings'));
+
+        db.ref('bowling_liveScores').on('value', (snapshot) => {
+            liveScores = snapshot.val() || {};
+            if (matchResults.length > 0 && document.getElementById('resultCard').style.display === 'block') {
+                updateScoreTableInputsFromLive(matchResults);
+            }
+        }, warn('liveScores'));
+
+        db.ref('bowling_matchActive').on('value', (snapshot) => {
+            const isActive = snapshot.val();
+            if (isActive) {
+                db.ref('bowling_activePlayers').once('value', (snap) => {
+                    const activeList = snapToList(snap);
+                    matchResults = activeList.length > 0 ? activeList : players.filter(p => p.checked);
+                    renderScoreTable(matchResults);
+                    fillRangeSelects('historyStartMonth', 'historyEndMonth', { emptyValue: 'all' });
+                    syncAdminTeamControlUI(publishedTeamSettings);
+                    document.getElementById('waitingNoticeCard').style.display = 'none';
+                    document.getElementById('resultCard').style.display = 'block';
+                });
+            } else {
+                document.getElementById('resultCard').style.display = 'none';
+                document.getElementById('waitingNoticeCard').style.display = 'block';
+            }
+        }, warn('matchActive'));
+    }
+
+    window.onload = function () {
+        initForegroundPushListener();
+
+        firebase.auth().onAuthStateChanged((user) => {
+            if (!user) {
+                authBoundUid = null;
+                privilegeInitialized = false;
+                currentUser = null;
+                isAdmin = false;
+                isSuperAdmin = false;
+                isApprovedMember = false;
+                ownAdminFlag = false;
+                pushEnabledState = false;
+                updatePushButtonUI();
+                checkAuthAndRender();
+                return;
+            }
+            if (authBoundUid === user.uid) return;
+            authBoundUid = user.uid;
+
+            currentUser = {
+                uid: user.uid,
+                id: user.uid,
+                name: user.displayName || '',
+                email: user.email || '',
+                emailVerified: user.emailVerified === true
+            };
+            isSuperAdmin = checkPrimaryAdmin(currentUser);
+            bindUserListeners(user);
+            checkAuthAndRender();
+        });
+    };
+
+    function logoutSession() {
+        firebase.auth().signOut().then(() => location.reload());
+    }
+
+    function checkAuthAndRender() {
+        if (!currentUser) {
+            document.getElementById('authOverlay').style.display = 'flex';
+            document.getElementById('loginCardView').style.display = 'block';
+            document.getElementById('pendingCardView').style.display = 'none';
+            document.getElementById('mainContainer').style.display = 'none';
+            return;
+        }
+
+        if (isApprovedMember) {
+            document.getElementById('authOverlay').style.display = 'none';
+            document.getElementById('mainContainer').style.display = 'block';
+            document.getElementById('userInfoDisplay').innerText = `(${currentUser.name})`;
+            updateAuthUI();
+            return;
+        }
+
+        document.getElementById('authOverlay').style.display = 'flex';
+        document.getElementById('loginCardView').style.display = 'none';
+        document.getElementById('pendingCardView').style.display = 'block';
+        document.getElementById('mainContainer').style.display = 'none';
+        document.getElementById('pendingNameDisplay').innerText = currentUser.name;
+    }
+
+    function toggleAuthMode() {
+        if (!hasAdminPrivilege(currentUser)) {
+            alert('관리자 권한이 지정된 구글 계정만 관리자 모드로 전환할 수 있습니다.');
+            return;
+        }
+        isAdmin = !isAdmin;
+        if (!isAdmin) {
+            editingHistoryIds.clear();
+            draftHistoryAdditions = {};
+            draftHistoryDeletions = {};
+            draftHistoryEdits = {};
+            editingNoticeKey = null;
+            editingNoticeImages = [];
+        }
+        updateAuthUI();
+        filterHistory();
+    }
+
+    function updateAuthUI() {
+        const indicator = document.getElementById('modeIndicator');
+        const switchBtn = document.getElementById('authSwitchBtn');
+        const adminControlCard = document.getElementById('adminControlCard');
+        const adminDBControlCard = document.getElementById('adminDBControlCard');
+        const adminNoticeComposeCard = document.getElementById('adminNoticeComposeCard');
+        const saveRecordContainer = document.getElementById('saveRecordContainer');
+        const cancelMatchBtn = document.getElementById('cancelMatchBtn');
+        const adminTeamControlPanel = document.getElementById('adminTeamControlPanel');
+        const manageSubAdminsBtn = document.getElementById('manageSubAdminsBtn');
+        const configurePushBtn = document.getElementById('configurePushBtn');
+
+        const canBeAdmin = hasAdminPrivilege(currentUser);
+        if (switchBtn) switchBtn.style.display = canBeAdmin ? 'inline-block' : 'none';
+
+        const isSolo = currentTeamCount === 'solo';
+
+        if (isAdmin && canBeAdmin) {
+            indicator.innerText = isSuperAdmin ? "👑 기본 관리자" : "🛡️ 추가 관리자";
+            indicator.style.color = "#16a34a";
+            switchBtn.innerText = "일반 전환";
+            adminControlCard.style.display = 'block';
+            adminDBControlCard.style.display = 'block';
+            if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'block';
+            if (saveRecordContainer) saveRecordContainer.style.display = 'block';
+            if (cancelMatchBtn) cancelMatchBtn.style.display = 'inline-block';
+            if (adminTeamControlPanel) adminTeamControlPanel.style.display = isSolo ? 'none' : 'block';
+            if (manageSubAdminsBtn) manageSubAdminsBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
+            if (configurePushBtn) configurePushBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
+        } else {
+            indicator.innerText = "👤 일반 회원";
+            indicator.style.color = "var(--primary-color)";
+            if (canBeAdmin) switchBtn.innerText = "관리자 전환";
+            adminControlCard.style.display = 'none';
+            adminDBControlCard.style.display = 'none';
+            if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'none';
+            if (saveRecordContainer) saveRecordContainer.style.display = 'none';
+            if (cancelMatchBtn) cancelMatchBtn.style.display = 'none';
+            if (adminTeamControlPanel) adminTeamControlPanel.style.display = 'none';
+            if (manageSubAdminsBtn) manageSubAdminsBtn.style.display = 'none';
+            if (configurePushBtn) configurePushBtn.style.display = 'none';
+        }
+        renderClubNotices();
+    }
+
+    function checkAdminAndExecute(callback) {
+        if (isAdmin && hasAdminPrivilege(currentUser)) {
+            callback();
+        } else {
+            alert('관리자 권한이 필요합니다.');
+        }
+    }
+
+    function dbErr(err) {
+        console.error(err);
+        alert('저장 실패: ' + (err && err.code === 'PERMISSION_DENIED' ? '권한이 없습니다.' : (err && err.message) || err));
+    }
+
+    /* ================= 관리자 / 푸시 설정 모달 ================= */
+    function openSubAdminModal() {
+        if (!isSuperAdmin) return alert('기본 관리자만 추가 관리자를 지정할 수 있습니다.');
+        const uids = Object.keys(approvedUsers || {});
+        if (uids.length === 0) return alert('승인된 회원이 없습니다.');
+
+        document.getElementById('subAdminListContainer').innerHTML = uids.map(uid => {
+            const name = approvedUsers[uid];
+            const isChecked = subAdmins && subAdmins[uid] === true;
+            const isSelf = currentUser && currentUser.uid === uid;
+            return `
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: white; border-radius: 6px; margin-bottom: 5px; border: 1px solid var(--border-color);">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%;">
+                        <input type="checkbox" class="sub-admin-chk" data-uid="${escapeHtml(uid)}" ${isChecked || isSelf ? 'checked' : ''} ${isSelf ? 'disabled' : ''} style="width: 16px; height: 16px;">
+                        <strong>${escapeHtml(name)}</strong> ${isSelf ? '<span class="auto-badge">기본 관리자</span>' : ''}
+                    </label>
+                </div>
+            `;
+        }).join('');
+        document.getElementById('subAdminModal').style.display = 'flex';
+    }
+
+    function closeSubAdminModal() { document.getElementById('subAdminModal').style.display = 'none'; }
+
+    function saveSubAdmins() {
+        if (!isSuperAdmin) return;
+        let nextAdmins = {};
+        document.querySelectorAll('.sub-admin-chk').forEach(chk => {
+            const uid = chk.getAttribute('data-uid');
+            if (chk.checked && uid && (!currentUser || uid !== currentUser.uid)) nextAdmins[uid] = true;
+        });
+        db.ref('bowling_admins').set(Object.keys(nextAdmins).length ? nextAdmins : null).then(() => {
+            closeSubAdminModal();
+            alert('추가 관리자 권한 설정이 저장되었습니다.');
+        }).catch(dbErr);
+    }
+
+    function openPushConfigModal() {
+        if (!isSuperAdmin) return alert('기본 관리자만 푸시 서버 설정을 변경할 수 있습니다.');
+        document.getElementById('gasWebhookUrlInput').value = pushConfig.gasUrl || '';
+        document.getElementById('fcmVapidKeyInput').value = pushConfig.vapidKey || '';
+        document.getElementById('pushConfigModal').style.display = 'flex';
+    }
+
+    function closePushConfigModal() { document.getElementById('pushConfigModal').style.display = 'none'; }
+
+    function savePushConfig() {
+        if (!isSuperAdmin) return;
+        const nextCfg = {
+            gasUrl: document.getElementById('gasWebhookUrlInput').value.trim(),
+            vapidKey: document.getElementById('fcmVapidKeyInput').value.trim()
+        };
+        if (nextCfg.gasUrl && !/^https:\/\/script\.google\.com\//.test(nextCfg.gasUrl)) {
+            return alert('GAS URL은 https://script.google.com/ 로 시작해야 합니다.');
+        }
+        db.ref('bowling_pushConfig').set(nextCfg).then(() => {
+            closePushConfigModal();
+            alert('푸시 서버 설정이 저장되었습니다.');
+        }).catch(dbErr);
+    }
+
+    /* ================= 이미지 / 공지 ================= */
     function compressImageToDataUrl(file, maxWidth = 800, quality = 0.72) {
         return new Promise((resolve, reject) => {
             if (!file || !file.type || !file.type.startsWith('image/')) {
@@ -1381,8 +1460,7 @@
                     const canvas = document.createElement('canvas');
                     canvas.width = w;
                     canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
                     resolve(canvas.toDataURL('image/jpeg', quality));
                 };
                 img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
@@ -1407,8 +1485,8 @@
             <div class="notice-img-grid">
                 ${draftNoticeImages.map((src, idx) => `
                     <div class="notice-img-card">
-                        <button type="button" class="notice-img-remove-btn" onclick="removeDraftNoticeImage(${idx})" title="삭제">✕</button>
-                        <img src="${src}" alt="첨부 미리보기 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">
+                        <button type="button" class="notice-img-remove-btn" data-act="draft-img-del" data-idx="${idx}" title="삭제">✕</button>
+                        <img src="${src}" alt="첨부 미리보기 ${idx + 1}" class="notice-feed-img" data-act="img-popup">
                     </div>
                 `).join('')}
             </div>
@@ -1416,7 +1494,7 @@
     }
 
     function addDraftNoticeImages(dataUrls) {
-        const valid = (Array.isArray(dataUrls) ? dataUrls : [dataUrls]).filter(Boolean);
+        const valid = (Array.isArray(dataUrls) ? dataUrls : [dataUrls]).filter(isSafeImageSrc);
         if (valid.length === 0) return;
         draftNoticeImages = [...draftNoticeImages, ...valid];
         renderDraftNoticeImagesPreview();
@@ -1439,9 +1517,7 @@
         if (files.length === 0) return;
         try {
             const compressedList = [];
-            for (const f of files) {
-                compressedList.push(await compressImageToDataUrl(f));
-            }
+            for (const f of files) compressedList.push(await compressImageToDataUrl(f));
             addDraftNoticeImages(compressedList);
         } catch (err) {
             alert(err.message);
@@ -1464,10 +1540,7 @@
         const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
         if (files.length === 0) return;
         try {
-            for (const f of files) {
-                const compressed = await compressImageToDataUrl(f);
-                editingNoticeImages.push(compressed);
-            }
+            for (const f of files) editingNoticeImages.push(await compressImageToDataUrl(f));
             renderClubNotices();
         } catch (err) {
             alert(err.message);
@@ -1501,10 +1574,8 @@
 
         try {
             const compressedList = [];
-            for (const file of imageFiles) {
-                compressedList.push(await compressImageToDataUrl(file));
-            }
-            if (editingNoticeId !== null && (isInEditBox || !isInComposeArea)) {
+            for (const file of imageFiles) compressedList.push(await compressImageToDataUrl(file));
+            if (editingNoticeKey !== null && (isInEditBox || !isInComposeArea)) {
                 e.preventDefault();
                 editingNoticeImages = [...editingNoticeImages, ...compressedList];
                 renderClubNotices();
@@ -1516,6 +1587,8 @@
             alert('붙여넣기 이미지 처리 중 오류: ' + err.message);
         }
     });
+
+    function findNotice(key) { return clubNotices.find(n => n._key === key); }
 
     function publishClubNotice() {
         checkAdminAndExecute(async () => {
@@ -1530,21 +1603,19 @@
             const today = new Date();
             const createdAt = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')} ${String(today.getHours()).padStart(2, '0')}:${String(today.getMinutes()).padStart(2, '0')}`;
 
-            const imagesCopy = [...draftNoticeImages];
+            const imagesCopy = draftNoticeImages.filter(isSafeImageSrc);
+            const newRef = db.ref('bowling_notices').push();
             const newItem = {
-                id: Date.now(),
-                category,
-                title,
-                body,
-                isPinned,
-                images: imagesCopy,
+                id: Date.now(), category, title, body, isPinned,
                 imageData: imagesCopy[0] || '',
                 author: currentUser.name,
                 createdAt
             };
+            if (imagesCopy.length > 0) newItem.images = imagesCopy;
 
-            const nextList = [newItem, ...clubNotices];
-            await db.ref('bowling_notices').set(nextList);
+            try {
+                await newRef.set(newItem);
+            } catch (err) { return dbErr(err); }
 
             document.getElementById('noticeTitle').value = '';
             document.getElementById('noticeBody').value = '';
@@ -1552,101 +1623,88 @@
             clearNoticeDraftImages();
 
             if (sendPush) {
-                await triggerGasPushNotification({
-                    targetType: 'all',
-                    title: `[Connection ${category}] ${title}`,
-                    body: body
-                });
+                await triggerGasPushNotification({ targetType: 'all', title: `[Connection ${category}] ${title}`, body });
             }
-            alert(sendPush ? '공지/일정이 등록되고 전체 회원에게 푸시 알림을 요청했습니다.' : '공지/일정이 등록되었습니다.');
+            alert('공지/일정이 등록되었습니다.');
         });
     }
 
-    function togglePinClubNotice(id) {
-        checkAdminAndExecute(async () => {
-            const nextList = clubNotices.map(n => {
-                if (n.id !== id) return n;
-                return { ...n, isPinned: !n.isPinned };
-            });
-            await db.ref('bowling_notices').set(nextList);
-        });
-    }
-
-    function startEditClubNotice(id) {
+    function togglePinClubNotice(key) {
         checkAdminAndExecute(() => {
-            const target = clubNotices.find(n => n.id === id);
+            const n = findNotice(key);
+            if (!n) return;
+            db.ref(`bowling_notices/${key}/isPinned`).set(!n.isPinned).catch(dbErr);
+        });
+    }
+
+    function startEditClubNotice(key) {
+        checkAdminAndExecute(() => {
+            const target = findNotice(key);
             if (!target) return;
-            editingNoticeId = id;
+            editingNoticeKey = key;
             editingNoticeImages = [...normalizeNoticeImages(target)];
             renderClubNotices();
         });
     }
 
     function cancelEditClubNotice() {
-        editingNoticeId = null;
+        editingNoticeKey = null;
         editingNoticeImages = [];
         renderClubNotices();
     }
 
-    function saveEditedClubNotice(id) {
+    function saveEditedClubNotice(key) {
         checkAdminAndExecute(async () => {
-            const category = document.getElementById(`editNoticeCat_${id}`)?.value || '공지사항';
-            const title = (document.getElementById(`editNoticeTitle_${id}`)?.value || '').trim().slice(0, 80);
-            const body = (document.getElementById(`editNoticeBody_${id}`)?.value || '').trim().slice(0, 1000);
-            const isPinned = document.getElementById(`editNoticePin_${id}`)?.checked || false;
-            const sendPush = document.getElementById(`editNoticePush_${id}`)?.checked || false;
+            const category = document.getElementById(`editNoticeCat_${key}`)?.value || '공지사항';
+            const title = (document.getElementById(`editNoticeTitle_${key}`)?.value || '').trim().slice(0, 80);
+            const body = (document.getElementById(`editNoticeBody_${key}`)?.value || '').trim().slice(0, 1000);
+            const isPinned = document.getElementById(`editNoticePin_${key}`)?.checked || false;
+            const sendPush = document.getElementById(`editNoticePush_${key}`)?.checked || false;
 
             if (!title || !body) return alert('제목과 내용을 모두 입력해주세요.');
 
-            const imagesCopy = [...editingNoticeImages];
-            const nextList = clubNotices.map(n => {
-                if (n.id !== id) return n;
-                return {
-                    ...n,
-                    category,
-                    title,
-                    body,
-                    isPinned,
-                    images: imagesCopy,
-                    imageData: imagesCopy[0] || '',
+            const imgs = editingNoticeImages.filter(isSafeImageSrc);
+            try {
+                await db.ref('bowling_notices/' + key).update({
+                    category, title, body, isPinned,
+                    images: imgs.length > 0 ? imgs : null,
+                    imageData: imgs[0] || '',
                     updatedAt: new Date().toLocaleString()
-                };
-            });
+                });
+            } catch (err) { return dbErr(err); }
 
-            await db.ref('bowling_notices').set(nextList);
-            editingNoticeId = null;
+            editingNoticeKey = null;
             editingNoticeImages = [];
             renderClubNotices();
 
             if (sendPush) {
-                await triggerGasPushNotification({
-                    targetType: 'all',
-                    title: `[Connection ${category} 수정] ${title}`,
-                    body: body
-                });
+                await triggerGasPushNotification({ targetType: 'all', title: `[Connection ${category} 수정] ${title}`, body });
             }
             alert('공지/일정이 수정되었습니다.');
         });
     }
 
-    function deleteClubNotice(id) {
+    function deleteClubNotice(key) {
         checkAdminAndExecute(() => {
             if (!confirm('이 공지/일정을 삭제하시겠습니까?')) return;
-            if (editingNoticeId === id) {
-                editingNoticeId = null;
+            if (editingNoticeKey === key) {
+                editingNoticeKey = null;
                 editingNoticeImages = [];
             }
-            const nextList = clubNotices.filter(n => n.id !== id);
-            db.ref('bowling_notices').set(nextList);
+            db.ref('bowling_notices/' + key).remove().catch(dbErr);
         });
     }
 
     function openNoticeImagePopup(src) {
-        if (!src) return;
+        if (!isSafeImageSrc(src)) return;
         const win = window.open('', '_blank');
-        if (win) {
-            win.document.write(`<title>첨부 사진 보기</title><body style="margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;"><img src="${src}" style="max-width:100%;max-height:100vh;object-fit:contain;"></body>`);
-        }
+        if (!win) return;
+        win.document.title = '첨부 사진 보기';
+        win.document.body.style.cssText = 'margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;';
+        const img = win.document.createElement('img');
+        img.src = src;
+        img.style.cssText = 'max-width:100%;max-height:100vh;object-fit:contain;';
+        win.document.body.appendChild(img);
     }
 
     function renderClubNotices() {
@@ -1657,7 +1715,8 @@
             return;
         }
         container.innerHTML = clubNotices.map(n => {
-            const isEditing = isAdmin && (editingNoticeId === n.id);
+            const key = escapeHtml(n._key);
+            const isEditing = isAdmin && (editingNoticeKey === n._key);
             const pinClass = n.isPinned ? 'pinned' : '';
             const noticeImgs = normalizeNoticeImages(n);
 
@@ -1666,24 +1725,24 @@
                     <div class="notice-feed-item ${pinClass}">
                         <div class="notice-edit-box">
                             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                                <select id="editNoticeCat_${n.id}" style="width: auto; min-width: 110px; font-size: 12px;">
+                                <select id="editNoticeCat_${key}" style="width: auto; min-width: 110px; font-size: 12px;">
                                     <option value="정모 일정" ${n.category === '정모 일정' ? 'selected' : ''}>📅 정모 일정</option>
                                     <option value="공지사항" ${n.category === '공지사항' ? 'selected' : ''}>📢 공지사항</option>
                                 </select>
-                                <input type="text" id="editNoticeTitle_${n.id}" value="${escapeHtml(n.title)}" style="flex: 1; min-width: 160px; font-size: 13px;">
+                                <input type="text" id="editNoticeTitle_${key}" value="${escapeHtml(n.title)}" style="flex: 1; min-width: 160px; font-size: 13px;">
                             </div>
-                            <textarea id="editNoticeBody_${n.id}" rows="3" style="font-size: 13px;">${escapeHtml(n.body)}</textarea>
+                            <textarea id="editNoticeBody_${key}" rows="3" style="font-size: 13px;">${escapeHtml(n.body)}</textarea>
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; background: white; padding: 6px 8px; border-radius: 6px; border: 1px dashed #93c5fd;">
                                 <span>🖼️ 사진 추가/붙여넣기(Ctrl+V):</span>
                                 <input type="file" accept="image/*" multiple style="width: auto; max-width: 190px; font-size: 11px; padding: 3px;" onchange="handleEditNoticeImageFiles(this)">
-                                ${editingNoticeImages.length > 0 ? `<button type="button" class="danger" onclick="clearEditingNoticeImages()" style="padding: 3px 7px; font-size: 11px;">전체 사진 삭제</button>` : ''}
+                                ${editingNoticeImages.length > 0 ? `<button type="button" class="danger" data-act="edit-img-clear" style="padding: 3px 7px; font-size: 11px;">전체 사진 삭제</button>` : ''}
                             </div>
                             ${editingNoticeImages.length > 0 ? `
                                 <div class="notice-img-grid">
                                     ${editingNoticeImages.map((src, idx) => `
                                         <div class="notice-img-card">
-                                            <button type="button" class="notice-img-remove-btn" onclick="removeEditingNoticeImageAt(${idx})" title="삭제">✕</button>
-                                            <img src="${src}" alt="수정 미리보기 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">
+                                            <button type="button" class="notice-img-remove-btn" data-act="edit-img-del" data-idx="${idx}" title="삭제">✕</button>
+                                            <img src="${src}" alt="수정 미리보기 ${idx + 1}" class="notice-feed-img" data-act="img-popup">
                                         </div>
                                     `).join('')}
                                 </div>
@@ -1691,15 +1750,15 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
                                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                                     <label style="font-size: 12px; color: #0f172a; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                                        <input type="checkbox" id="editNoticePin_${n.id}" ${n.isPinned ? 'checked' : ''} style="width: 14px; height: 14px;"> 📌 상단 고정
+                                        <input type="checkbox" id="editNoticePin_${key}" ${n.isPinned ? 'checked' : ''} style="width: 14px; height: 14px;"> 📌 상단 고정
                                     </label>
                                     <label style="font-size: 12px; color: #1e40af; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                                        <input type="checkbox" id="editNoticePush_${n.id}" style="width: 14px; height: 14px;"> 수정 내용 전체 푸시 발송
+                                        <input type="checkbox" id="editNoticePush_${key}" style="width: 14px; height: 14px;"> 수정 내용 전체 푸시 발송
                                     </label>
                                 </div>
                                 <div style="display: flex; gap: 6px;">
-                                    <button type="button" class="success" onclick="saveEditedClubNotice(${n.id})" style="padding: 5px 10px; font-size: 12px;">💾 저장</button>
-                                    <button type="button" class="secondary" onclick="cancelEditClubNotice()" style="padding: 5px 10px; font-size: 12px;">취소</button>
+                                    <button type="button" class="success" data-act="notice-save" data-key="${key}" style="padding: 5px 10px; font-size: 12px;">💾 저장</button>
+                                    <button type="button" class="secondary" data-act="notice-cancel" style="padding: 5px 10px; font-size: 12px;">취소</button>
                                 </div>
                             </div>
                         </div>
@@ -1717,15 +1776,15 @@
                         </div>
                         <div style="display: flex; align-items: center; gap: 5px;">
                             <span style="font-size: 11px; color: #64748b;">${escapeHtml(n.createdAt)}</span>
-                            ${isAdmin ? `<button type="button" class="${n.isPinned ? 'secondary' : 'warning'}" onclick="togglePinClubNotice(${n.id})" style="padding: 3px 6px; font-size: 11px;">${n.isPinned ? '고정해제' : '상단고정'}</button>` : ''}
-                            ${isAdmin ? `<button type="button" class="warning" onclick="startEditClubNotice(${n.id})" style="padding: 3px 6px; font-size: 11px;">수정</button>` : ''}
-                            ${isAdmin ? `<button type="button" class="delete-btn" onclick="deleteClubNotice(${n.id})">삭제</button>` : ''}
+                            ${isAdmin ? `<button type="button" class="${n.isPinned ? 'secondary' : 'warning'}" data-act="notice-pin" data-key="${key}" style="padding: 3px 6px; font-size: 11px;">${n.isPinned ? '고정해제' : '상단고정'}</button>` : ''}
+                            ${isAdmin ? `<button type="button" class="warning" data-act="notice-edit" data-key="${key}" style="padding: 3px 6px; font-size: 11px;">수정</button>` : ''}
+                            ${isAdmin ? `<button type="button" class="delete-btn" data-act="notice-delete" data-key="${key}">삭제</button>` : ''}
                         </div>
                     </div>
                     <div style="white-space: pre-line; color: #334155; line-height: 1.45;">${escapeHtml(n.body)}</div>
                     ${noticeImgs.length > 0 ? `
                         <div class="notice-img-grid">
-                            ${noticeImgs.map((src, idx) => `<img src="${src}" alt="공지 첨부 이미지 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">`).join('')}
+                            ${noticeImgs.map((src, idx) => `<img src="${src}" alt="공지 첨부 이미지 ${idx + 1}" class="notice-feed-img" data-act="img-popup">`).join('')}
                         </div>
                     ` : ''}
                 </div>
@@ -1733,6 +1792,7 @@
         }).join('');
     }
 
+    /* ================= 가입 승인 / 회원 ================= */
     function renderPendingApprovals() {
         const container = document.getElementById('pendingApprovalList');
         const section = document.getElementById('pendingApprovalSection');
@@ -1747,81 +1807,83 @@
         container.innerHTML = keys.map(userId => {
             const info = pendingApprovals[userId] || {};
             const name = info.name || '알수없음';
+            const uid = escapeHtml(userId);
             return `
                 <div style="display: flex; justify-content: space-between; align-items: center; background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; gap: 6px;">
                     <div><strong>${escapeHtml(name)}</strong> <span style="color:#64748b; font-size:11px;">(${escapeHtml(info.email || '')})</span></div>
                     <div style="display: flex; gap: 4px;">
-                        <button class="success" onclick="approveUser('${userId}', '${escapeHtml(name)}')" style="padding: 2px 6px; font-size: 11px;">승인</button>
-                        <button class="danger" onclick="rejectUser('${userId}')" style="padding: 2px 6px; font-size: 11px;">거절</button>
+                        <button class="success" data-act="approve" data-uid="${uid}" style="padding: 2px 6px; font-size: 11px;">승인</button>
+                        <button class="danger" data-act="reject" data-uid="${uid}" style="padding: 2px 6px; font-size: 11px;">거절</button>
                     </div>
                 </div>
             `;
         }).join('');
     }
 
-    function approveUser(userId, name) {
+    function approveUser(userId) {
         checkAdminAndExecute(() => {
-            let updates = {};
+            const info = pendingApprovals[userId];
+            if (!info || !info.name) return alert('대기 정보를 찾을 수 없습니다.');
+            const name = String(info.name).trim().slice(0, 20);
+
+            const updates = {};
             updates['bowling_approvedKakaoIds/' + userId] = name;
             updates['bowling_pendingApprovals/' + userId] = null;
-            
-            if (!players.some(p => p.name === name)) {
-                players.push({ id: Date.now(), name: name, score: 150, checked: true, isAuto: false, isDummy: false });
-                updates['bowling_players'] = players;
+
+            if (!players.some(p => String(p.name).trim() === name)) {
+                const newKey = db.ref('bowling_players').push().key;
+                updates['bowling_players/' + newKey] = { id: Date.now(), name, score: 150, checked: true, isAuto: false, isDummy: false };
             }
 
             db.ref().update(updates).then(() => {
                 alert(`${name}님의 가입이 승인되었습니다.`);
-            });
+            }).catch(dbErr);
         });
     }
 
     function rejectUser(userId) {
         checkAdminAndExecute(() => {
             if (confirm("가입 신청을 거절하시겠습니까?")) {
-                db.ref('bowling_pendingApprovals/' + userId).remove();
+                db.ref('bowling_pendingApprovals/' + userId).remove().catch(dbErr);
             }
         });
     }
 
-    function removePlayer(id) {
-        const player = players.find(p => p.id === id);
+    function findPlayer(key) { return players.find(p => p._key === key); }
+
+    function removePlayer(key) {
+        const player = findPlayer(key);
         if (!player) return;
-        
+
         checkAdminAndExecute(() => {
             if (confirm(`'${player.name}'님을 명부에서 삭제하시겠습니까?`)) {
-                players = players.filter(p => p.id !== id);
-                let updates = { 'bowling_players': players };
-                for (let [userId, approvedName] of Object.entries(approvedUsers)) {
-                    if (approvedName === player.name) {
-                        updates['bowling_approvedKakaoIds/' + userId] = null;
-                    }
+                const updates = { ['bowling_players/' + key]: null };
+                for (const [userId, approvedName] of Object.entries(approvedUsers)) {
+                    if (approvedName === player.name) updates['bowling_approvedKakaoIds/' + userId] = null;
                 }
-                db.ref().update(updates);
+                db.ref().update(updates).catch(dbErr);
             }
         });
     }
 
+    /* ================= 공유 ================= */
     function shareMatchToKakao() {
-        let isSolo = currentTeamCount === 'solo';
+        const isSolo = currentTeamCount === 'solo';
         let summaryText = isSolo ? "🎳 [Bowling Connection 개인전 실시간 현황]\n\n" : `🎳 [Bowling Connection ${currentTeamCount}개 팀전 정모 현황]\n\n`;
-        
+
         if (!isSolo) {
             const teamBoxes = document.querySelectorAll('.team-box');
-            if (teamBoxes.length > 0) {
-                teamBoxes.forEach((box) => {
-                    const title = box.querySelector('h3').innerText;
-                    const stats = box.querySelector('.team-stats').innerText;
-                    summaryText += `📌 ${title} (${stats})\n`;
-                    const members = box.querySelectorAll('.team-member');
-                    members.forEach(m => { summaryText += `  • ${m.innerText.replace('\n', ': ')}\n`; });
-                    summaryText += "\n";
-                });
-            }
+            teamBoxes.forEach((box) => {
+                const title = box.querySelector('h3').innerText;
+                const stats = box.querySelector('.team-stats').innerText;
+                summaryText += `📌 ${title} (${stats})\n`;
+                box.querySelectorAll('.team-member').forEach(m => { summaryText += `  • ${m.innerText.replace('\n', ': ')}\n`; });
+                summaryText += "\n";
+            });
         } else {
             summaryText += "개인전 모드로 진행 중입니다.\n";
         }
-        
+
         if (navigator.share) {
             navigator.share({ title: '정모 현황', text: summaryText.trim() }).catch(() => {});
         } else {
@@ -1829,8 +1891,10 @@
         }
     }
 
-    function shareHistoryRecordToKakao(id) {
-        const recordObj = history.find(h => h.id === id);
+    function findHistory(hid) { return history.find(h => String(h.id) === String(hid)); }
+
+    function shareHistoryRecordToKakao(hid) {
+        const recordObj = findHistory(hid);
         if (!recordObj) return;
 
         let text = `🎳 [Bowling Connection 정모 결과]\n📅 날짜: ${recordObj.date}\n\n`;
@@ -1846,42 +1910,36 @@
         }
     }
 
-    async function shareHistoryRecordAsImage(id) {
-        const boxElem = document.getElementById(`history_box_${id}`);
+    async function shareHistoryRecordAsImage(hid) {
+        const boxElem = document.getElementById(`history_box_${hid}`);
         if (!boxElem) return alert('공유할 요소를 찾을 수 없습니다.');
+        const btnGroup = boxElem.querySelector('.history-btn-group');
 
         try {
-            const btnGroup = boxElem.querySelector('.history-btn-group');
             if (btnGroup) btnGroup.style.display = 'none';
-
-            const canvas = await html2canvas(boxElem, { scale: 2, backgroundColor: '#ffffff', useCORS: true, allowTaint: true });
-            
+            const canvas = await html2canvas(boxElem, { scale: 2, backgroundColor: '#ffffff' });
             if (btnGroup) btnGroup.style.display = 'flex';
 
             canvas.toBlob(async (blob) => {
-                const file = new File([blob], `정모결과_${id}.png`, { type: 'image/png' });
+                if (!blob) return alert('이미지 생성에 실패했습니다.');
+                const file = new File([blob], `정모결과_${hid}.png`, { type: 'image/png' });
                 const filesArray = [file];
 
                 if (navigator.canShare && navigator.canShare({ files: filesArray })) {
                     try {
-                        await navigator.share({
-                            files: filesArray,
-                            title: '정모 결과표',
-                            text: '🎳 Bowling Connection 정모 결과표입니다.'
-                        });
+                        await navigator.share({ files: filesArray, title: '정모 결과표', text: '🎳 Bowling Connection 정모 결과표입니다.' });
                     } catch (err) {
                         if (err.name !== 'AbortError') alert('공유 중 오류가 발생했습니다.');
                     }
                 } else {
                     const link = document.createElement('a');
-                    link.download = `정모결과_${id}.png`;
+                    link.download = `정모결과_${hid}.png`;
                     link.href = canvas.toDataURL('image/png');
                     link.click();
                     alert('사진이 저장되었습니다!');
                 }
             }, 'image/png');
         } catch (err) {
-            const btnGroup = boxElem.querySelector('.history-btn-group');
             if (btnGroup) btnGroup.style.display = 'flex';
             alert('이미지 생성에 실패했습니다.');
         }
@@ -1891,10 +1949,10 @@
         const { clubStatsArray, startMonth, endMonth } = getClubStatsArrayData();
         if (clubStatsArray.length === 0) return alert('데이터가 없습니다.');
 
-        let periodStr = (startMonth && endMonth) ? `(${startMonth}~${endMonth})` : '(전체)';
+        const periodStr = (startMonth && endMonth) ? `(${startMonth}~${endMonth})` : '(전체)';
         let text = `🎳 [클럽 전체 순위] ${periodStr}\n\n`;
-        clubStatsArray.slice(0, 10).forEach((item, idx) => {
-            text += `${idx + 1}위 ${item.name} | 에버: ${item.avg.toFixed(1)}점\n`;
+        clubStatsArray.slice(0, 10).forEach((item) => {
+            text += `${item.rank}위 ${item.name} | 에버: ${item.avg.toFixed(1)}점\n`;
         });
 
         if (navigator.share) {
@@ -1904,14 +1962,11 @@
         }
     }
 
-    function syncPlayersToDB() { db.ref('bowling_players').set(players); }
-    function syncHistoryToDB() { db.ref('bowling_history').set(history); }
-
+    /* ================= 탭 / 팀 수 / 에버 기간 ================= */
     function cancelMatch() {
         checkAdminAndExecute(() => {
             if (confirm("정모를 취소하시겠습니까?")) {
-                db.ref('bowling_matchActive').set(false);
-                db.ref('bowling_liveScores').set({});
+                db.ref().update({ bowling_matchActive: false, bowling_liveScores: null }).catch(dbErr);
             }
         });
     }
@@ -1921,7 +1976,7 @@
         document.querySelectorAll('.nav-tab-btn').forEach(btn => btn.classList.remove('active'));
         document.getElementById(tabId).classList.add('active');
         btnElement.classList.add('active');
-        if (tabId === 'history-tab') updateStatistics();
+        if (tabId === 'history-tab') flushStatistics();
     }
 
     function switchGameTab(gameNum) {
@@ -1933,148 +1988,192 @@
         computeAndRenderTeams();
     }
 
-    document.getElementById('playerName').addEventListener('keypress', function(e) { if (e.key === 'Enter') document.getElementById('playerScore').focus(); });
-    document.getElementById('playerScore').addEventListener('keypress', function(e) { if (e.key === 'Enter') addPlayer(); });
+    document.getElementById('playerName').addEventListener('keypress', function (e) { if (e.key === 'Enter') document.getElementById('playerScore').focus(); });
+    document.getElementById('playerScore').addEventListener('keypress', function (e) { if (e.key === 'Enter') addPlayer(); });
 
-    function calculateMemberAvgForRange(memberName, startMonth, endMonth) {
-        let totalSum = 0, count = 0;
-        const cleanMember = String(memberName).trim();
-        history.forEach(h => {
-            const m = h.date.match(/^(\d{4}[-./]\d{2})/);
-            if (!m) return;
-            const hm = m[1].replace(/[-/]/g, '-');
-            if (startMonth !== 'all' && hm < startMonth) return;
-            if (endMonth !== 'all' && hm > endMonth) return;
-
-            const record = h.records.find(r => String(r.name).trim() === cleanMember);
-            if (record) {
-                const stats = getAccurateRecordStats(record);
-                if (stats.avg > 0) { totalSum += stats.avg; count++; }
-            }
-        });
-        return count > 0 ? parseFloat((totalSum / count).toFixed(1)) : null;
+    function handleCustomTeamSpinnerInput(inputEl) {
+        const raw = inputEl.value;
+        if (raw === '') { prevCustomTeamSpinnerVal = null; return; }
+        const num = parseInt(raw, 10);
+        if (isNaN(num)) return;
+        if (num <= 1) {
+            inputEl.value = '2';
+            prevCustomTeamSpinnerVal = 2;
+            return;
+        }
+        prevCustomTeamSpinnerVal = num;
     }
 
-    function populateTargetMonthSelect() {
+    function applyCustomTeamCount(rawVal) {
+        const inputEl = document.getElementById('customTeamCountInput');
+        const trimmed = String(rawVal || '').trim();
+        const parsed = parseInt(trimmed, 10);
+
+        if (trimmed === '' || isNaN(parsed) || parsed <= 1) {
+            if (inputEl) inputEl.value = '2';
+            prevCustomTeamSpinnerVal = 2;
+            changeTeamCount('2');
+            return;
+        }
+        prevCustomTeamSpinnerVal = parsed;
+        changeTeamCount(String(Math.min(parsed, 20)));
+    }
+
+    function changeTeamCount(val) {
+        if (!val) return;
+        checkAdminAndExecute(() => {
+            currentTeamCount = String(val);
+            updateTeamCountUI(currentTeamCount);
+            db.ref('bowling_teamCount').set(currentTeamCount).catch(dbErr);
+            updateAuthUI();
+            computeAndRenderTeams();
+        });
+    }
+
+    function updateTeamCountUI(val) {
+        const strVal = String(val);
+        const quickBtns = document.querySelectorAll('.team-count-btn');
+        let matchedQuick = false;
+        quickBtns.forEach(btn => {
+            if (btn.getAttribute('data-value') === strVal) {
+                btn.classList.add('active');
+                matchedQuick = true;
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+        const customInput = document.getElementById('customTeamCountInput');
+        if (customInput) {
+            if (!matchedQuick && strVal !== 'solo') {
+                customInput.value = strVal;
+                prevCustomTeamSpinnerVal = parseInt(strVal, 10) || 2;
+                customInput.classList.add('active');
+            } else {
+                customInput.value = '';
+                prevCustomTeamSpinnerVal = null;
+                customInput.classList.remove('active');
+            }
+        }
+    }
+
+    function applyAvgPreset(presetKey) {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        const activeBtn = document.getElementById(`preset_${presetKey}`);
+        if (activeBtn) activeBtn.classList.add('active');
+
         const startSelect = document.getElementById('targetStartMonthSelect');
         const endSelect = document.getElementById('targetEndMonthSelect');
         if (!startSelect || !endSelect) return;
-        
-        const currentStartVal = startSelect.value || 'all';
-        const currentEndVal = endSelect.value || 'all';
-        
-        startSelect.innerHTML = '<option value="all">전체</option>';
-        endSelect.innerHTML = '<option value="all">전체</option>';
-        
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        const sortedMonths = Array.from(months).sort();
-        
-        sortedMonths.forEach(m => {
-            startSelect.appendChild(new Option(m + '월', m));
-            endSelect.appendChild(new Option(m + '월', m));
-        });
-        
-        startSelect.value = sortedMonths.includes(currentStartVal) ? currentStartVal : 'all';
-        endSelect.value = sortedMonths.includes(currentEndVal) ? currentEndVal : 'all';
+
+        const months = Array.from(startSelect.options).map(o => o.value).filter(v => v && v !== 'all').sort();
+
+        if (presetKey === 'all' || months.length === 0) {
+            startSelect.value = 'all';
+            endSelect.value = 'all';
+        } else {
+            const countMap = { '1m': 1, '3m': 3, '6m': 6 };
+            const n = countMap[presetKey] || 3;
+            startSelect.value = months[Math.max(0, months.length - n)];
+            endSelect.value = months[months.length - 1];
+        }
+        refreshPlayerScoresByMonth();
+    }
+
+    function onTargetMonthManualChange() {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        refreshPlayerScoresByMonth();
+    }
+
+    /* ================= 월 선택 공통 ================= */
+    function getHistoryMonths() {
+        const set = new Set();
+        history.forEach(h => { const m = monthKey(h.date); if (m) set.add(m); });
+        return Array.from(set).sort();
+    }
+
+    function fillRangeSelects(startId, endId, opts = {}) {
+        const { allOption = false, suffix = '', emptyValue = '' } = opts;
+        const s = document.getElementById(startId), e = document.getElementById(endId);
+        if (!s || !e) return;
+        const sv = s.value, ev = e.value;
+        const months = getHistoryMonths();
+
+        s.innerHTML = ''; e.innerHTML = '';
+        if (allOption) { s.appendChild(new Option('전체', 'all')); e.appendChild(new Option('전체', 'all')); }
+
+        if (months.length === 0) {
+            if (!allOption) { s.appendChild(new Option('없음', emptyValue)); e.appendChild(new Option('없음', emptyValue)); }
+            s.value = allOption ? 'all' : emptyValue;
+            e.value = allOption ? 'all' : emptyValue;
+            return;
+        }
+
+        months.forEach(m => { s.appendChild(new Option(m + suffix, m)); e.appendChild(new Option(m + suffix, m)); });
+
+        if (allOption) {
+            s.value = months.includes(sv) ? sv : 'all';
+            e.value = months.includes(ev) ? ev : 'all';
+        } else {
+            s.value = months.includes(sv) ? sv : months[0];
+            e.value = months.includes(ev) ? ev : months[months.length - 1];
+        }
     }
 
     function populateHistoryMonthDropdown() {
         const select = document.getElementById('historyFilterMonthSelect');
         const currentVal = select.value || 'all';
         select.innerHTML = '<option value="all">전체 월별</option>';
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        Array.from(months).sort((a,b)=>b.localeCompare(a)).forEach(m => select.appendChild(new Option(m + '월', m)));
-        select.value = currentVal;
+        getHistoryMonths().sort((a, b) => b.localeCompare(a)).forEach(m => select.appendChild(new Option(m + '월', m)));
+        select.value = Array.from(select.options).some(o => o.value === currentVal) ? currentVal : 'all';
     }
 
-    function populateHistoryTeamRangeSelects() {
-        const startSelect = document.getElementById('historyStartMonth');
-        const endSelect = document.getElementById('historyEndMonth');
-        if (!startSelect || !endSelect) return;
-        const startVal = startSelect.value, endVal = endSelect.value;
-        startSelect.innerHTML = ''; endSelect.innerHTML = '';
-        
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        const sortedMonths = Array.from(months).sort();
-        
-        if (sortedMonths.length === 0) {
-            startSelect.innerHTML = '<option value="all">없음</option>';
-            endSelect.innerHTML = '<option value="all">없음</option>';
-            return;
-        }
+    // 총점 합계 ÷ 총 유효 게임 수 기준 에버리지 계산
+    function calculateMemberAvgForRange(memberName, startMonth, endMonth) {
+        let totalScoreSum = 0, totalGames = 0;
+        const cleanMember = String(memberName).trim();
+        history.forEach(h => {
+            const hm = monthKey(h.date);
+            if (!hm) return;
+            if (startMonth !== 'all' && hm < startMonth) return;
+            if (endMonth !== 'all' && hm > endMonth) return;
 
-        sortedMonths.forEach(m => {
-            startSelect.appendChild(new Option(m, m));
-            endSelect.appendChild(new Option(m, m));
+            const record = h.records.find(r => String(r.name).trim() === cleanMember);
+            if (record) {
+                const stats = getAccurateRecordStats(record);
+                if (stats.validGames > 0) {
+                    totalScoreSum += stats.total;
+                    totalGames += stats.validGames;
+                }
+            }
         });
-
-        startSelect.value = sortedMonths.includes(startVal) ? startVal : sortedMonths[0];
-        endSelect.value = sortedMonths.includes(endVal) ? endVal : sortedMonths[sortedMonths.length - 1];
+        return totalGames > 0 ? parseFloat((totalScoreSum / totalGames).toFixed(1)) : null;
     }
 
-    function populateAttendanceMonthSelects() {
-        const startSelect = document.getElementById('attendStartMonth');
-        const endSelect = document.getElementById('attendEndMonth');
-        const startVal = startSelect.value, endVal = endSelect.value;
-        startSelect.innerHTML = ''; endSelect.innerHTML = '';
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        const sortedMonths = Array.from(months).sort();
-        if (sortedMonths.length === 0) { startSelect.innerHTML = '<option value="">없음</option>'; endSelect.innerHTML = '<option value="">없음</option>'; return; }
-        sortedMonths.forEach(m => { startSelect.appendChild(new Option(m, m)); endSelect.appendChild(new Option(m, m)); });
-        startSelect.value = sortedMonths.includes(startVal) ? startVal : sortedMonths[0];
-        endSelect.value = sortedMonths.includes(endVal) ? endVal : sortedMonths[sortedMonths.length - 1];
-    }
-
-    function populateIndivMonthSelects() {
-        const startSelect = document.getElementById('indivStartMonth');
-        const endSelect = document.getElementById('indivEndMonth');
-        const startVal = startSelect.value, endVal = endSelect.value;
-        startSelect.innerHTML = ''; endSelect.innerHTML = '';
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        const sortedMonths = Array.from(months).sort();
-        if (sortedMonths.length === 0) { startSelect.innerHTML = '<option value="">없음</option>'; endSelect.innerHTML = '<option value="">없음</option>'; return; }
-        sortedMonths.forEach(m => { startSelect.appendChild(new Option(m, m)); endSelect.appendChild(new Option(m, m)); });
-        startSelect.value = sortedMonths.includes(startVal) ? startVal : sortedMonths[0];
-        endSelect.value = sortedMonths.includes(endVal) ? endVal : sortedMonths[sortedMonths.length - 1];
-    }
-
-    function populateClubStatMonthSelects() {
-        const startSelect = document.getElementById('clubStatStartMonth');
-        const endSelect = document.getElementById('clubStatEndMonth');
-        const startVal = startSelect.value, endVal = endSelect.value;
-        startSelect.innerHTML = ''; endSelect.innerHTML = '';
-        const months = new Set();
-        history.forEach(h => { const m = h.date.match(/^(\d{4}[-./]\d{2})/); if(m) months.add(m[1].replace(/[-/]/g, '-')); });
-        const sortedMonths = Array.from(months).sort();
-        if (sortedMonths.length === 0) { startSelect.innerHTML = '<option value="">없음</option>'; endSelect.innerHTML = '<option value="">없음</option>'; return; }
-        sortedMonths.forEach(m => { startSelect.appendChild(new Option(m, m)); endSelect.appendChild(new Option(m, m)); });
-        startSelect.value = sortedMonths.includes(startVal) ? startVal : sortedMonths[0];
-        endSelect.value = sortedMonths.includes(endVal) ? endVal : sortedMonths[sortedMonths.length - 1];
-    }
-
+    /* ================= 회원명부 (키 단위 쓰기) ================= */
     function refreshPlayerScoresByMonth() {
+        if (!isAdmin) return;
         const startMonth = document.getElementById('targetStartMonthSelect').value;
         const endMonth = document.getElementById('targetEndMonthSelect').value;
-        
+
+        const updates = {};
         players.forEach(p => {
             if (p.isDummy) return;
             const autoAvg = calculateMemberAvgForRange(p.name, startMonth, endMonth);
-            if (autoAvg !== null) { p.score = autoAvg; p.isAuto = true; } else { p.isAuto = false; }
+            if (autoAvg !== null) {
+                updates[`bowling_players/${p._key}/score`] = autoAvg;
+                updates[`bowling_players/${p._key}/isAuto`] = true;
+            } else {
+                updates[`bowling_players/${p._key}/isAuto`] = false;
+            }
         });
-        syncPlayersToDB();
-        renderPlayerList();
+        if (Object.keys(updates).length > 0) db.ref().update(updates).catch(dbErr);
     }
 
     function addPlayer() {
         checkAdminAndExecute(() => {
             const nameInput = document.getElementById('playerName');
             const scoreInput = document.getElementById('playerScore');
-            let name = nameInput.value.trim().slice(0, 20);
+            const name = nameInput.value.trim().slice(0, 20);
             let score = parseFloat(scoreInput.value);
             if (!name) return alert('이름을 입력해주세요.');
 
@@ -2090,22 +2189,33 @@
                     if (autoAvg !== null) { score = autoAvg; isAuto = true; } else { score = 0; }
                 }
             }
-            players.push({ id: Date.now(), name: name, score: score, checked: true, isAuto: isAuto, isDummy: isDummy });
-            syncPlayersToDB();
+            const newRef = db.ref('bowling_players').push();
+            newRef.set({ id: Date.now(), name, score, checked: true, isAuto, isDummy }).catch(dbErr);
             nameInput.value = ''; scoreInput.value = ''; nameInput.focus();
         });
     }
 
-    function updatePlayerScore(id, newScore) {
-        const player = players.find(p => p.id === id);
-        if (player) {
-            const parsed = parseFloat(newScore);
-            if (!isNaN(parsed) && parsed >= 0) { player.score = parsed; player.isAuto = false; syncPlayersToDB(); }
+    function updatePlayerScore(key, newScore) {
+        if (!isAdmin) return;
+        const parsed = parseFloat(newScore);
+        if (!isNaN(parsed) && parsed >= 0) {
+            db.ref('bowling_players/' + key).update({ score: parsed, isAuto: false }).catch(dbErr);
         }
     }
 
-    function toggleCheck(id) { const p = players.find(p => p.id === id); if(p) { p.checked = !p.checked; syncPlayersToDB(); } }
-    function toggleAll(status) { players.forEach(p => p.checked = status); syncPlayersToDB(); }
+    function toggleCheck(key) {
+        if (!isAdmin) return;
+        const p = findPlayer(key);
+        if (p) db.ref(`bowling_players/${key}/checked`).set(!p.checked).catch(dbErr);
+    }
+
+    function toggleAll(status) {
+        checkAdminAndExecute(() => {
+            const updates = {};
+            players.forEach(p => { updates[`bowling_players/${p._key}/checked`] = status; });
+            if (Object.keys(updates).length > 0) db.ref().update(updates).catch(dbErr);
+        });
+    }
 
     function toggleExpandPlayerList() {
         isPlayerListExpanded = !isPlayerListExpanded;
@@ -2118,22 +2228,24 @@
     function renderPlayerList() {
         const container = document.getElementById('playerListContainer');
         if (players.length === 0) return container.innerHTML = `<div class="empty-stats">등록된 회원이 없습니다.</div>`;
-        container.innerHTML = players.map(p => `
+        container.innerHTML = players.map(p => {
+            const key = escapeHtml(p._key);
+            return `
             <div class="player-item">
                 <div class="player-info">
-                    <input type="checkbox" id="chk_${p.id}" ${p.checked ? 'checked' : ''} onchange="toggleCheck(${p.id})">
-                    <label for="chk_${p.id}" style="cursor: pointer;"><strong>${escapeHtml(p.name)}</strong> ${p.isDummy ? '<span class="dummy-badge">더미</span>' : (p.isAuto ? '<span class="auto-badge">자동</span>' : '')}</label>
+                    <input type="checkbox" id="chk_${key}" ${p.checked ? 'checked' : ''} data-change="player-check" data-key="${key}">
+                    <label for="chk_${key}" style="cursor: pointer;"><strong>${escapeHtml(p.name)}</strong> ${p.isDummy ? '<span class="dummy-badge">더미</span>' : (p.isAuto ? '<span class="auto-badge">자동</span>' : '')}</label>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                    <input type="number" class="edit-score-input" value="${p.score}" onchange="updatePlayerScore(${p.id}, this.value)">점
-                    <button class="delete-btn" onclick="removePlayer(${p.id})">삭제</button>
+                    <input type="number" class="edit-score-input" value="${Number(p.score) || 0}" data-change="player-score" data-key="${key}">점
+                    <button class="delete-btn" data-act="player-del" data-key="${key}">삭제</button>
                 </div>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
     }
 
     function toggleTeamMode() {
-        const mode = document.querySelector('input[name="teamMode"]:checked').value;
+        const mode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
         document.getElementById('historyModeUI').style.display = mode === 'history' ? 'flex' : 'none';
     }
 
@@ -2141,18 +2253,20 @@
         checkAdminAndExecute(() => {
             const activePlayers = players.filter(p => p.checked);
             if (activePlayers.length < 1) return alert('최소 1명 이상 체크해주세요.');
-            
-            let initialSettings = { 
-                mode: 'current', 
-                startMonth: document.getElementById('historyStartMonth')?.value || 'all', 
-                endMonth: document.getElementById('historyEndMonth')?.value || 'all' 
+
+            const selectedMode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
+            const initialSettings = {
+                mode: selectedMode,
+                startMonth: document.getElementById('historyStartMonth')?.value || 'all',
+                endMonth: document.getElementById('historyEndMonth')?.value || 'all'
             };
 
-            db.ref('bowling_activePlayers').set(activePlayers);
-            db.ref('bowling_publishedTeamSettings').set(initialSettings);
-            db.ref('bowling_liveScores').set({}); 
-            db.ref('bowling_matchActive').set(true);
-            alert('정모가 시작되었습니다!');
+            db.ref().update({
+                bowling_activePlayers: activePlayers.map(stripMeta),
+                bowling_publishedTeamSettings: initialSettings,
+                bowling_liveScores: null,
+                bowling_matchActive: true
+            }).then(() => alert('정모가 시작되었습니다!')).catch(dbErr);
         });
     }
 
@@ -2162,35 +2276,39 @@
             const startMonth = document.getElementById('historyStartMonth').value;
             const endMonth = document.getElementById('historyEndMonth').value;
 
-            let settings = { mode, startMonth, endMonth };
-            await db.ref('bowling_publishedTeamSettings').set(settings);
+            try {
+                await db.ref('bowling_publishedTeamSettings').set({ mode, startMonth, endMonth });
+            } catch (err) { return dbErr(err); }
 
             const attendeeNames = matchResults.map(p => String(p.name).trim()).filter(Boolean);
-            await triggerGasPushNotification({
+            const result = await triggerGasPushNotification({
                 targetType: 'attendees',
                 attendeeNames: attendeeNames,
                 title: `[Connection] ${currentTeamCount}팀 편성 확정 안내`,
                 body: `오늘 정모 팀 편성이 확정되었습니다. 앱에서 본인 팀과 실시간 스코어를 확인하세요!`
             });
 
-            alert('팀 편성이 확정되고 당일 참석자에게 푸시 알림이 발송되었습니다!');
+            alert(result === 'ok' || result === 'unknown'
+                ? '팀 편성이 확정되고 참석자 푸시 알림을 요청했습니다.'
+                : '팀 편성은 확정되었지만 푸시 알림은 발송되지 않았습니다.');
         });
     }
 
     function updatePublishedModeUI() {
-        let text = publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
+        const text = publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
         document.getElementById('publishedModeDisplay').innerText = text;
     }
 
+    /* ================= 팀 편성 (인원 균형 1명 이내 보장) ================= */
     function calculateTeamsForGame(gameNum) {
-        if (currentTeamCount === 'solo') return []; 
+        if (currentTeamCount === 'solo') return [];
 
-        const teamCount = Math.max(2, parseInt(currentTeamCount, 10) || 4);
+        const teamCount = Math.max(2, Math.min(20, parseInt(currentTeamCount, 10) || 4));
         const mode = publishedTeamSettings.mode || 'current';
         const startMonth = publishedTeamSettings.startMonth || 'all';
         const endMonth = publishedTeamSettings.endMonth || 'all';
 
-        let evalPlayers = matchResults.map(p => {
+        const evalPlayers = matchResults.map(p => {
             let score = 0;
             if (gameNum === 1) {
                 score = p.score;
@@ -2199,12 +2317,10 @@
                     if (avgVal !== null) score = avgVal;
                 }
             } else {
-                let prevGameNum = gameNum - 1;
-                let pLive = liveScores[p.id] || {};
-                let prevScore = parseFloat(pLive[`g${prevGameNum}`]);
-
+                const pLive = liveScores[p.id] || {};
+                const prevScore = parseFloat(pLive[`g${gameNum - 1}`]);
                 if (!isNaN(prevScore) && prevScore > 0) {
-                    score = prevScore; 
+                    score = prevScore;
                 } else {
                     score = p.score;
                     if (mode === 'history') {
@@ -2218,57 +2334,51 @@
 
         evalPlayers.sort((a, b) => b.sortingScore - a.sortingScore);
 
-        let teams = Array.from({ length: teamCount }, () => ({ memberIds: new Set(), members: [], totalScore: 0, liveSumScore: 0 }));
-        
-        evalPlayers.forEach((player, index) => {
-            let tIdx = 0;
-            if (index < teamCount) {
-                tIdx = index;
-            } else {
-                let minScore = Math.min(...teams.map(t => t.totalScore));
-                tIdx = teams.findIndex(t => t.totalScore === minScore);
-            }
-            
-            let pLive = liveScores[player.id] || {};
-            let dispScore = parseFloat(pLive[`g${gameNum}`]) || 0;
+        const teams = Array.from({ length: teamCount }, () => ({ memberIds: new Set(), members: [], totalScore: 0, liveSumScore: 0 }));
 
-            teams[tIdx].memberIds.add(player.id);
-            teams[tIdx].members.push({ ...player, displayGameScore: dispScore });
-            teams[tIdx].totalScore += player.sortingScore;
-            teams[tIdx].liveSumScore += dispScore;
+        evalPlayers.forEach((player) => {
+            const minLen = Math.min(...teams.map(t => t.members.length));
+            let best = null;
+            teams.forEach((t) => {
+                if (t.members.length !== minLen) return;
+                if (best === null || t.totalScore < best.totalScore) best = t;
+            });
+            const team = best || teams[0];
+
+            const pLive = liveScores[player.id] || {};
+            const dispScore = parseFloat(pLive[`g${gameNum}`]) || 0;
+
+            team.memberIds.add(player.id);
+            team.members.push({ ...player, displayGameScore: dispScore });
+            team.totalScore += player.sortingScore;
+            team.liveSumScore += dispScore;
         });
-        
+
         return teams;
     }
 
     function computeAndRenderTeams() {
         const isSolo = currentTeamCount === 'solo';
-        
+
         document.getElementById('teamsContainer').style.display = isSolo ? 'none' : 'grid';
         document.getElementById('gameTabContainer').style.display = isSolo ? 'none' : 'flex';
         document.getElementById('teamModeNoticeBox').style.display = isSolo ? 'none' : 'block';
         document.getElementById('resultCardTitle').innerText = isSolo ? '🎮 게임별 실시간 스코어 (개인전)' : `🎮 게임별 실시간 팀 매칭 & 스코어 (${currentTeamCount}팀)`;
 
         if (isSolo) {
-            document.getElementById(`thG1`).innerText = '1게임 (올커버)';
-            document.getElementById(`thG2`).innerText = '2게임 (올커버)';
-            document.getElementById(`thG3`).innerText = '3게임 (올커버)';
-            document.getElementById(`thG4`).innerText = '4게임 (올커버)';
+            for (let g = 1; g <= 4; g++) document.getElementById(`thG${g}`).innerText = `${g}게임 (올커버)`;
             matchResults.forEach(p => {
                 for (let g = 1; g <= 4; g++) {
-                    let badgeElem = document.getElementById(`team_badge_g${g}_${p.id}`);
+                    const badgeElem = document.getElementById(`team_badge_g${g}_${p.id}`);
                     if (badgeElem) badgeElem.style.display = 'none';
                 }
             });
             return;
         }
 
-        document.getElementById(`thG1`).innerText = '1게임 (올커버/팀)';
-        document.getElementById(`thG2`).innerText = '2게임 (올커버/팀)';
-        document.getElementById(`thG3`).innerText = '3게임 (올커버/팀)';
-        document.getElementById(`thG4`).innerText = '4게임 (올커버/팀)';
+        for (let g = 1; g <= 4; g++) document.getElementById(`thG${g}`).innerText = `${g}게임 (올커버/팀)`;
 
-        let currentTeams = calculateTeamsForGame(currentGameTab);
+        const currentTeams = calculateTeamsForGame(currentGameTab);
         const uniqueLiveScores = [...new Set(currentTeams.map(t => t.liveSumScore))].sort((a, b) => b - a);
 
         document.getElementById('teamsContainer').innerHTML = currentTeams.map((team, idx) => {
@@ -2297,12 +2407,12 @@
         }).join('');
 
         for (let g = 1; g <= 4; g++) {
-            let gTeams = calculateTeamsForGame(g);
+            const gTeams = calculateTeamsForGame(g);
             matchResults.forEach(p => {
                 let assignedTeam = 1;
                 gTeams.forEach((t, tIndex) => { if (t.memberIds.has(p.id)) assignedTeam = tIndex + 1; });
-                
-                let badgeElem = document.getElementById(`team_badge_g${g}_${p.id}`);
+
+                const badgeElem = document.getElementById(`team_badge_g${g}_${p.id}`);
                 if (badgeElem) {
                     badgeElem.style.display = 'inline-block';
                     badgeElem.innerText = `[팀 ${assignedTeam}]`;
@@ -2313,241 +2423,287 @@
         }
     }
 
+    /* ================= 실시간 점수 입력 (경로 단위 쓰기 + debounce) ================= */
     function renderScoreTable(activePlayers) {
         matchResults = activePlayers;
         const isSolo = currentTeamCount === 'solo';
 
-        document.getElementById('scoreTableBody').innerHTML = activePlayers.map(p => `
+        document.getElementById('scoreTableBody').innerHTML = activePlayers.map(p => {
+            const pid = escapeHtml(p.id);
+            return `
             <tr>
                 <td style="font-weight: 600; font-size:13px;">${escapeHtml(p.name)} ${p.isDummy ? '(더미)' : ''}</td>
                 ${[1, 2, 3, 4].map(g => `
                     <td>
                         <div style="display:flex; flex-direction:column; align-items:center; gap:2px;">
                             <div style="display:flex; align-items:center; gap:2px;">
-                                <input type="number" class="score-input" data-id="${p.id}" data-game="${g}" oninput="onScoreChange(${p.id})">
-                                <label style="font-size:10px; cursor:pointer;"><input type="checkbox" class="cover-checkbox" data-id="${p.id}" data-game="${g}" onchange="onScoreChange(${p.id})">올커버</label>
+                                <input type="number" min="0" max="300" class="score-input" data-id="${pid}" data-game="${g}">
+                                <label style="font-size:10px; cursor:pointer;"><input type="checkbox" class="cover-checkbox" data-id="${pid}" data-game="${g}">올커버</label>
                             </div>
-                            <span id="team_badge_g${g}_${p.id}" class="team-badge team-badge-1" style="${isSolo ? 'display:none;' : ''}">[팀 1]</span>
+                            <span id="team_badge_g${g}_${pid}" class="team-badge team-badge-1" style="${isSolo ? 'display:none;' : ''}">[팀 1]</span>
                         </div>
                     </td>
                 `).join('')}
-                <td id="tot_${p.id}" style="font-weight: 600;">0</td>
-                <td id="avg_${p.id}">0.0</td>
-            </tr>
-        `).join('');
+                <td id="tot_${pid}" style="font-weight: 600;">0</td>
+                <td id="avg_${pid}">0.0</td>
+            </tr>`;
+        }).join('');
         updateScoreTableInputsFromLive(activePlayers);
     }
 
-    function onScoreChange(playerId) {
-        if (!liveScores[playerId]) liveScores[playerId] = {};
-        for (let g = 1; g <= 4; g++) {
-            const inputElem = document.querySelector(`input.score-input[data-id="${playerId}"][data-game="${g}"]`);
-            const coverElem = document.querySelector(`input.cover-checkbox[data-id="${playerId}"][data-game="${g}"]`);
-            if (inputElem) {
-                liveScores[playerId][`g${g}`] = inputElem.value;
-                liveScores[playerId][`c${g}`] = coverElem ? coverElem.checked : false;
-            }
+    function queueLiveWrite(pid, field, value) {
+        if (!liveScores[pid]) liveScores[pid] = {};
+        if (value === null) delete liveScores[pid][field]; else liveScores[pid][field] = value;
+
+        const path = `bowling_liveScores/${pid}/${field}`;
+        pendingLive[path] = true;
+        clearTimeout(liveTimers[path]);
+        liveTimers[path] = setTimeout(() => {
+            db.ref(path).set(value).catch(err => {
+                console.warn('점수 저장 실패', err);
+                showInAppToast('점수 저장 실패', err && err.code === 'PERMISSION_DENIED' ? '권한이 없거나 허용 범위(0~300)를 벗어났습니다.' : '네트워크를 확인해 주세요.');
+            }).finally(() => { delete pendingLive[path]; });
+        }, 300);
+    }
+
+    document.getElementById('scoreTableBody').addEventListener('input', (e) => {
+        const el = e.target;
+        if (!el.classList.contains('score-input')) return;
+        const pid = el.dataset.id, g = el.dataset.game;
+        let val = el.value === '' ? null : parseFloat(el.value);
+        if (val !== null && (isNaN(val) || val < 0 || val > 300)) {
+            el.style.borderColor = '#ef4444';
+            return;
         }
-        db.ref('bowling_liveScores').set(liveScores);
+        el.style.borderColor = '';
+        queueLiveWrite(pid, `g${g}`, val);
+        refreshRowTotals(pid);
+    });
+
+    document.getElementById('scoreTableBody').addEventListener('change', (e) => {
+        const el = e.target;
+        if (!el.classList.contains('cover-checkbox')) return;
+        queueLiveWrite(el.dataset.id, `c${el.dataset.game}`, el.checked);
+    });
+
+    function refreshRowTotals(pid) {
+        let sum = 0, count = 0;
+        for (let g = 1; g <= 4; g++) {
+            const inp = document.querySelector(`input.score-input[data-id="${pid}"][data-game="${g}"]`);
+            const v = inp ? parseFloat(inp.value) : NaN;
+            if (!isNaN(v) && v > 0) { sum += v; count++; }
+        }
+        const totElem = document.getElementById(`tot_${pid}`);
+        const avgElem = document.getElementById(`avg_${pid}`);
+        if (totElem) totElem.innerText = sum;
+        if (avgElem) avgElem.innerText = count > 0 ? (sum / count).toFixed(1) : '0.0';
     }
 
     function updateScoreTableInputsFromLive(activePlayers) {
         activePlayers.forEach(p => {
-            let sum = 0, count = 0;
             const pScores = liveScores[p.id] || {};
             for (let g = 1; g <= 4; g++) {
                 const inputElem = document.querySelector(`input.score-input[data-id="${p.id}"][data-game="${g}"]`);
                 const coverElem = document.querySelector(`input.cover-checkbox[data-id="${p.id}"][data-game="${g}"]`);
                 if (inputElem) {
-                    const serverVal = pScores[`g${g}`] !== undefined ? pScores[`g${g}`] : '';
-                    if (inputElem.value !== serverVal) inputElem.value = serverVal;
-                    if (coverElem) coverElem.checked = pScores[`c${g}`] === true;
-                    const numVal = parseFloat(serverVal);
-                    if (!isNaN(numVal) && numVal > 0) { sum += numVal; count++; }
+                    const path = `bowling_liveScores/${p.id}/g${g}`;
+                    if (document.activeElement !== inputElem && !pendingLive[path]) {
+                        const serverVal = pScores[`g${g}`] !== undefined ? String(pScores[`g${g}`]) : '';
+                        if (inputElem.value !== serverVal) inputElem.value = serverVal;
+                    }
+                }
+                if (coverElem) {
+                    const cpath = `bowling_liveScores/${p.id}/c${g}`;
+                    if (document.activeElement !== coverElem && !pendingLive[cpath]) {
+                        coverElem.checked = pScores[`c${g}`] === true;
+                    }
                 }
             }
-            const totElem = document.getElementById(`tot_${p.id}`);
-            const avgElem = document.getElementById(`avg_${p.id}`);
-            if (totElem) totElem.innerText = sum;
-            if (avgElem) avgElem.innerText = count > 0 ? (sum / count).toFixed(1) : '0.0';
+            refreshRowTotals(p.id);
         });
         computeAndRenderTeams();
     }
 
+    /* ================= 정모 기록 저장 ================= */
     function saveMatchRecord() {
         checkAdminAndExecute(() => {
             if (matchResults.length === 0) return;
+
+            // 0~300 범위 검증 (잘못된 값 저장 우회 차단)
+            const invalidInputs = Array.from(document.querySelectorAll('#scoreTableBody input.score-input')).filter(inp => {
+                if (inp.value === '') return false;
+                const v = parseFloat(inp.value);
+                return isNaN(v) || v < 0 || v > 300;
+            });
+            if (invalidInputs.length > 0) {
+                invalidInputs[0].style.borderColor = '#ef4444';
+                invalidInputs[0].focus();
+                return alert('점수는 0~300 사이의 값만 입력할 수 있습니다. 빨간색 입력칸을 확인해주세요.');
+            }
+
             const today = new Date();
             const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')} (${['일','월','화','수','목','금','토'][today.getDay()]})`;
+            const dayPart = dateStr.split(' ')[0];
 
+            const q = (sel) => document.querySelector(sel);
             let records = matchResults.map(p => {
-                const g1 = parseFloat(document.querySelector(`input.score-input[data-id="${p.id}"][data-game="1"]`).value) || 0;
-                const g2 = parseFloat(document.querySelector(`input.score-input[data-id="${p.id}"][data-game="2"]`).value) || 0;
-                const g3 = parseFloat(document.querySelector(`input.score-input[data-id="${p.id}"][data-game="3"]`).value) || 0;
-                const g4 = parseFloat(document.querySelector(`input.score-input[data-id="${p.id}"][data-game="4"]`).value) || 0;
-                const c1 = document.querySelector(`input.cover-checkbox[data-id="${p.id}"][data-game="1"]`).checked;
-                const c2 = document.querySelector(`input.cover-checkbox[data-id="${p.id}"][data-game="2"]`).checked;
-                const c3 = document.querySelector(`input.cover-checkbox[data-id="${p.id}"][data-game="3"]`).checked;
-                const c4 = document.querySelector(`input.cover-checkbox[data-id="${p.id}"][data-game="4"]`).checked;
-                
-                const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
-                const coverCount = (c1?1:0)+(c2?1:0)+(c3?1:0)+(c4?1:0);
+                const gv = (g) => parseFloat(q(`input.score-input[data-id="${p.id}"][data-game="${g}"]`).value) || 0;
+                const cv = (g) => q(`input.cover-checkbox[data-id="${p.id}"][data-game="${g}"]`).checked;
+                const g1 = gv(1), g2 = gv(2), g3 = gv(3), g4 = gv(4);
+                const c1 = cv(1), c2 = cv(2), c3 = cv(3), c4 = cv(4);
 
-                return { name: p.name.trim(), g1, g2, g3, g4, c1, c2, c3, c4, total: stats.total, avg: stats.avg.toFixed(1), coverCount };
+                const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
+                const coverCount = (c1 ? 1 : 0) + (c2 ? 1 : 0) + (c3 ? 1 : 0) + (c4 ? 1 : 0);
+
+                return { name: String(p.name).trim(), g1, g2, g3, g4, c1, c2, c3, c4, total: stats.total, avg: stats.avg.toFixed(1), coverCount, _valid: stats.validGames };
             });
+
+            records = records.filter(r => r._valid > 0).map(({ _valid, ...rest }) => rest);
+            if (records.length === 0) return alert('입력된 점수가 없어 저장할 기록이 없습니다.');
             records.sort((a, b) => b.total - a.total);
 
-            let existingIndex = history.findIndex(h => h.date.startsWith(dateStr.split(' ')[0]));
-            if (existingIndex !== -1) {
-                let combined = [...history[existingIndex].records];
+            const existing = history.find(h => String(h.date).startsWith(dayPart));
+            let savePromise;
+            if (existing) {
+                const combined = [...existing.records];
                 records.forEach(nr => {
-                    let idx = combined.findIndex(r => String(r.name).trim() === nr.name);
+                    const idx = combined.findIndex(r => String(r.name).trim() === nr.name);
                     if (idx !== -1) combined[idx] = nr; else combined.push(nr);
                 });
                 combined.sort((a, b) => b.total - a.total);
-                history[existingIndex].records = combined;
+                savePromise = db.ref(`bowling_history/${existing._key}/records`).set(combined);
             } else {
-                history.unshift({ id: Date.now(), date: dateStr, records: records });
+                const newRef = db.ref('bowling_history').push();
+                savePromise = newRef.set({ id: Date.now(), date: dateStr, records });
             }
 
-            syncHistoryToDB();
-            db.ref('bowling_matchActive').set(false);
-            alert('저장되었습니다!');
+            savePromise
+                .then(() => db.ref('bowling_matchActive').set(false))
+                .then(() => alert('저장되었습니다!'))
+                .catch(dbErr);
         });
     }
 
-    function startEditHistory(id) {
+    /* ================= 역대 기록 수정 ================= */
+    function startEditHistory(hid) {
         checkAdminAndExecute(() => {
-            editingHistoryIds.add(id);
-            draftHistoryAdditions[id] = [];
-            draftHistoryDeletions[id] = new Set();
-            renderHistory();
+            editingHistoryIds.add(String(hid));
+            draftHistoryAdditions[hid] = [];
+            draftHistoryDeletions[hid] = new Set();
+            draftHistoryEdits[hid] = {};
+            filterHistory();
         });
     }
 
-    function cancelEditHistory(id) {
-        editingHistoryIds.delete(id);
-        delete draftHistoryAdditions[id];
-        delete draftHistoryDeletions[id];
-        renderHistory();
+    function clearHistoryDraft(hid) {
+        editingHistoryIds.delete(String(hid));
+        delete draftHistoryAdditions[hid];
+        delete draftHistoryDeletions[hid];
+        delete draftHistoryEdits[hid];
     }
 
-    function stageDeleteHistoryMember(histId, playerName) {
-        if (!draftHistoryDeletions[histId]) draftHistoryDeletions[histId] = new Set();
-        draftHistoryDeletions[histId].add(playerName);
-        renderHistory();
+    function cancelEditHistory(hid) {
+        clearHistoryDraft(hid);
+        filterHistory();
     }
 
-    function stageAddHistoryMember(histId) {
-        const selectEl = document.getElementById(`hist_add_select_${histId}`);
-        const customEl = document.getElementById(`hist_add_custom_${histId}`);
-        const g1 = parseFloat(document.getElementById(`hist_add_g1_${histId}`)?.value) || 0;
-        const g2 = parseFloat(document.getElementById(`hist_add_g2_${histId}`)?.value) || 0;
-        const g3 = parseFloat(document.getElementById(`hist_add_g3_${histId}`)?.value) || 0;
-        const g4 = parseFloat(document.getElementById(`hist_add_g4_${histId}`)?.value) || 0;
+    function captureHistoryEdits(hid) {
+        const box = document.getElementById(`history_box_${hid}`);
+        if (!box) return;
+        const edits = draftHistoryEdits[hid] = draftHistoryEdits[hid] || {};
+        const drafts = draftHistoryAdditions[hid] || [];
+        box.querySelectorAll('tbody tr[data-rid]').forEach(tr => {
+            const rid = tr.dataset.rid;
+            const vals = {};
+            tr.querySelectorAll('.hist-edit-input').forEach(inp => { vals['g' + inp.dataset.g] = parseFloat(inp.value) || 0; });
+            if (rid.startsWith('n')) {
+                const d = drafts[parseInt(rid.slice(1), 10)];
+                if (d) Object.assign(d, vals);
+            } else {
+                edits[rid] = vals;
+            }
+        });
+    }
 
-        const targetName = (customEl && customEl.value.trim()) ? customEl.value.trim() : (selectEl ? selectEl.value.trim() : '');
+    function stageDeleteHistoryRow(hid, rid) {
+        captureHistoryEdits(hid);
+        if (rid.startsWith('n')) {
+            const idx = parseInt(rid.slice(1), 10);
+            (draftHistoryAdditions[hid] || []).splice(idx, 1);
+        } else {
+            if (!draftHistoryDeletions[hid]) draftHistoryDeletions[hid] = new Set();
+            draftHistoryDeletions[hid].add(parseInt(rid.slice(1), 10));
+        }
+        filterHistory();
+    }
+
+    function stageAddHistoryMember(hid) {
+        const selectEl = document.getElementById(`hist_add_select_${hid}`);
+        const customEl = document.getElementById(`hist_add_custom_${hid}`);
+        const num = (id) => parseFloat(document.getElementById(`${id}_${hid}`)?.value) || 0;
+        const g1 = num('hist_add_g1'), g2 = num('hist_add_g2'), g3 = num('hist_add_g3'), g4 = num('hist_add_g4');
+
+        const targetName = ((customEl && customEl.value.trim()) ? customEl.value.trim() : (selectEl ? selectEl.value.trim() : '')).slice(0, 20);
         if (!targetName) return alert('추가할 회원을 선택하거나 이름을 입력하세요.');
 
-        const histObj = history.find(h => h.id === histId);
-        const delSet = draftHistoryDeletions[histId] || new Set();
-        const existingActive = histObj ? histObj.records.some(r => String(r.name).trim() === targetName && !delSet.has(r.name)) : false;
-        const existingDraft = (draftHistoryAdditions[histId] || []).some(r => String(r.name).trim() === targetName);
+        captureHistoryEdits(hid);
+
+        const histObj = findHistory(hid);
+        const delSet = draftHistoryDeletions[hid] || new Set();
+        const existingActive = histObj ? histObj.records.some((r, i) => String(r.name).trim() === targetName && !delSet.has(i)) : false;
+        const existingDraft = (draftHistoryAdditions[hid] || []).some(r => String(r.name).trim() === targetName);
         if (existingActive || existingDraft) return alert(`'${targetName}'님은 이미 이 기록에 포함되어 있습니다.`);
 
-        if (delSet.has(targetName)) delSet.delete(targetName);
-        if (!draftHistoryAdditions[histId]) draftHistoryAdditions[histId] = [];
-        const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
-        draftHistoryAdditions[histId].push({
-            name: targetName,
-            g1, g2, g3, g4,
+        if (!draftHistoryAdditions[hid]) draftHistoryAdditions[hid] = [];
+        draftHistoryAdditions[hid].push({
+            name: targetName, g1, g2, g3, g4,
             c1: false, c2: false, c3: false, c4: false,
-            total: stats.total,
-            avg: stats.avg.toFixed(1),
-            coverCount: 0,
-            isNewDraft: true
+            coverCount: 0, isNewDraft: true
         });
-        renderHistory();
+        filterHistory();
     }
 
-    function removeDraftHistoryAddition(histId, playerName) {
-        if (!draftHistoryAdditions[histId]) return;
-        draftHistoryAdditions[histId] = draftHistoryAdditions[histId].filter(r => r.name !== playerName);
-        renderHistory();
-    }
-
-    function previewHistoryRowEdit(histId, playerName) {
-        const g1 = parseFloat(document.querySelector(`.hist-edit-input[data-hid="${histId}"][data-name="${playerName}"][data-g="1"]`)?.value) || 0;
-        const g2 = parseFloat(document.querySelector(`.hist-edit-input[data-hid="${histId}"][data-name="${playerName}"][data-g="2"]`)?.value) || 0;
-        const g3 = parseFloat(document.querySelector(`.hist-edit-input[data-hid="${histId}"][data-name="${playerName}"][data-g="3"]`)?.value) || 0;
-        const g4 = parseFloat(document.querySelector(`.hist-edit-input[data-hid="${histId}"][data-name="${playerName}"][data-g="4"]`)?.value) || 0;
-
-        const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
-        const totCell = document.getElementById(`hist_edit_tot_${histId}_${playerName}`);
-        const avgCell = document.getElementById(`hist_edit_avg_${histId}_${playerName}`);
-        if (totCell) totCell.innerText = stats.total;
-        if (avgCell) avgCell.innerText = stats.avg.toFixed(1);
-    }
-
-    function saveEditedHistory(id) {
-        const histObj = history.find(h => h.id === id);
+    function saveEditedHistory(hid) {
+        const histObj = findHistory(hid);
         if (!histObj) return;
+        captureHistoryEdits(hid);
 
-        const delSet = draftHistoryDeletions[id] || new Set();
-        const addList = draftHistoryAdditions[id] || [];
+        const delSet = draftHistoryDeletions[hid] || new Set();
+        const edits = draftHistoryEdits[hid] || {};
+        const addList = draftHistoryAdditions[hid] || [];
 
-        let updatedRecords = [];
-        histObj.records.forEach(r => {
-            if (delSet.has(r.name)) return;
-            const inp1 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${r.name}"][data-g="1"]`);
-            const inp2 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${r.name}"][data-g="2"]`);
-            const inp3 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${r.name}"][data-g="3"]`);
-            const inp4 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${r.name}"][data-g="4"]`);
-
-            if (inp1 && inp2 && inp3 && inp4) {
-                r.g1 = parseFloat(inp1.value) || 0;
-                r.g2 = parseFloat(inp2.value) || 0;
-                r.g3 = parseFloat(inp3.value) || 0;
-                r.g4 = parseFloat(inp4.value) || 0;
-                const stats = getAccurateRecordStats(r);
-                r.total = stats.total;
-                r.avg = stats.avg.toFixed(1);
-            }
-            updatedRecords.push(r);
+        const updatedRecords = [];
+        histObj.records.forEach((r, i) => {
+            if (delSet.has(i)) return;
+            const rec = { ...r, ...(edits['e' + i] || {}) };
+            const stats = getAccurateRecordStats(rec);
+            rec.total = stats.total;
+            rec.avg = stats.avg.toFixed(1);
+            updatedRecords.push(rec);
         });
 
         addList.forEach(added => {
-            const inp1 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${added.name}"][data-g="1"]`);
-            const inp2 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${added.name}"][data-g="2"]`);
-            const inp3 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${added.name}"][data-g="3"]`);
-            const inp4 = document.querySelector(`.hist-edit-input[data-hid="${id}"][data-name="${added.name}"][data-g="4"]`);
-
-            const g1 = inp1 ? (parseFloat(inp1.value) || 0) : added.g1;
-            const g2 = inp2 ? (parseFloat(inp2.value) || 0) : added.g2;
-            const g3 = inp3 ? (parseFloat(inp3.value) || 0) : added.g3;
-            const g4 = inp4 ? (parseFloat(inp4.value) || 0) : added.g4;
-            const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
-
-            updatedRecords.push({
-                name: String(added.name).trim(),
-                g1, g2, g3, g4,
-                c1: false, c2: false, c3: false, c4: false,
-                total: stats.total,
-                avg: stats.avg.toFixed(1),
-                coverCount: 0
-            });
+            const rec = stripMeta(added);
+            const stats = getAccurateRecordStats(rec);
+            rec.name = String(rec.name).trim();
+            rec.total = stats.total;
+            rec.avg = stats.avg.toFixed(1);
+            updatedRecords.push(rec);
         });
 
         updatedRecords.sort((a, b) => b.total - a.total);
-        histObj.records = updatedRecords;
 
-        editingHistoryIds.delete(id);
-        delete draftHistoryAdditions[id];
-        delete draftHistoryDeletions[id];
-        syncHistoryToDB();
-        renderHistory();
-        updateStatistics();
-        alert('수정된 기록(회원 추가/삭제 및 점수)이 DB에 저장되었습니다!');
+        db.ref(`bowling_history/${histObj._key}/records`).set(updatedRecords).then(() => {
+            clearHistoryDraft(hid);
+            alert('수정된 기록(회원 추가/삭제 및 점수)이 DB에 저장되었습니다!');
+            filterHistory();
+        }).catch(dbErr);
+    }
+
+    function deleteHistory(hid) {
+        const h = findHistory(hid);
+        if (!h) return;
+        if (confirm('삭제하시겠습니까?')) db.ref('bowling_history/' + h._key).remove().catch(dbErr);
     }
 
     function getCandidateMemberNames() {
@@ -2557,11 +2713,24 @@
         return Array.from(nameSet).sort();
     }
 
+    function getHistoryEditRows(h) {
+        const delSet = draftHistoryDeletions[h.id] || new Set();
+        const edits = draftHistoryEdits[h.id] || {};
+        const rows = [];
+        h.records.forEach((r, i) => {
+            if (delSet.has(i)) return;
+            const rid = 'e' + i;
+            rows.push({ rid, r: { ...r, ...(edits[rid] || {}) } });
+        });
+        (draftHistoryAdditions[h.id] || []).forEach((r, j) => rows.push({ rid: 'n' + j, r, isNew: true }));
+        return rows;
+    }
+
     function renderHistory(dataToRender = history) {
         const container = document.getElementById('historyContainer');
         const loadMoreContainer = document.getElementById('loadMoreContainer');
         if (!dataToRender || dataToRender.length === 0) { loadMoreContainer.style.display = 'none'; return container.innerHTML = `<div class="empty-stats">검색 결과가 없습니다.</div>`; }
-        
+
         const selectedMonth = document.getElementById('historyFilterMonthSelect').value;
         const keywordInput = document.getElementById('searchInput').value.toLowerCase().trim();
         const searchTokens = keywordInput.replace(/[./]/g, '-').split(/\s+/).filter(k => k);
@@ -2572,51 +2741,49 @@
         const candidateNames = getCandidateMemberNames();
 
         container.innerHTML = (isFiltering ? dataToRender : dataToRender.slice(0, visibleHistoryCount)).map(h => {
-            const isEditing = editingHistoryIds.has(h.id);
-            const delSet = draftHistoryDeletions[h.id] || new Set();
-            const addList = draftHistoryAdditions[h.id] || [];
+            const isEditing = editingHistoryIds.has(String(h.id));
+            const hid = escapeHtml(h.id);
 
             let filteredRecords = h.records;
             if (!isEditing && searchTokens.length > 0) {
-                filteredRecords = h.records.filter(r => searchTokens.some(token => r.name.toLowerCase().includes(token) || h.date.toLowerCase().includes(token)));
+                const dateLower = dateSortKey(h).toLowerCase();
+                filteredRecords = h.records.filter(r => searchTokens.some(token => String(r.name).toLowerCase().includes(token) || dateLower.includes(token)));
             }
             if (!isEditing && filteredRecords.length === 0) return '';
 
-            const activeEditRows = isEditing
-                ? [...h.records.filter(r => !delSet.has(r.name)), ...addList]
-                : filteredRecords;
+            const rows = isEditing ? getHistoryEditRows(h) : filteredRecords.map((r, i) => ({ rid: 'e' + i, r }));
 
             const actionButtons = isEditing
                 ? `
-                    <button class="success" onclick="saveEditedHistory(${h.id})" style="padding: 3px 8px; font-size: 11px;">💾 저장</button>
-                    <button class="secondary" onclick="cancelEditHistory(${h.id})" style="padding: 3px 8px; font-size: 11px;">취소</button>
+                    <button class="success" data-act="hist-save" data-hid="${hid}" style="padding: 3px 8px; font-size: 11px;">💾 저장</button>
+                    <button class="secondary" data-act="hist-cancel" data-hid="${hid}" style="padding: 3px 8px; font-size: 11px;">취소</button>
                   `
                 : `
-                    ${isAdmin ? `<button class="warning" onclick="startEditHistory(${h.id})" style="padding: 3px 7px; font-size: 11px;">✏️ 수정</button>` : ''}
-                    <button class="success" onclick="shareHistoryRecordAsImage(${h.id})" style="padding: 3px 6px; font-size: 11px; background-color: #16a34a;">📷 이미지 공유</button>
-                    <button class="kakao-share" onclick="shareHistoryRecordToKakao(${h.id})" style="padding: 3px 6px; font-size: 11px;">💬 텍스트공유</button>
-                    <button class="success" onclick="exportToExcel(${h.id})" style="padding: 3px 6px; font-size: 11px;">📥 엑셀</button>
-                    ${isAdmin ? `<button class="delete-btn" onclick="checkAdminAndExecute(() => deleteHistory(${h.id}))" style="padding: 3px 6px; font-size: 11px;">삭제</button>` : ''}
+                    ${isAdmin ? `<button class="warning" data-act="hist-edit" data-hid="${hid}" style="padding: 3px 7px; font-size: 11px;">✏️ 수정</button>` : ''}
+                    <button class="success" data-act="hist-img" data-hid="${hid}" style="padding: 3px 6px; font-size: 11px; background-color: #16a34a;">📷 이미지 공유</button>
+                    <button class="kakao-share" data-act="hist-text" data-hid="${hid}" style="padding: 3px 6px; font-size: 11px;">💬 텍스트공유</button>
+                    <button class="success" data-act="hist-excel" data-hid="${hid}" style="padding: 3px 6px; font-size: 11px;">📥 엑셀</button>
+                    ${isAdmin ? `<button class="delete-btn" data-act="hist-del" data-hid="${hid}" style="padding: 3px 6px; font-size: 11px;">삭제</button>` : ''}
                   `;
 
             const addMemberPanel = isEditing ? `
                 <div class="hist-add-panel">
                     <strong style="color:#1e40af;">➕ 회원 추가:</strong>
-                    <select id="hist_add_select_${h.id}" style="width:auto; min-width:90px; padding:4px 6px; font-size:12px;">
+                    <select id="hist_add_select_${hid}" style="width:auto; min-width:90px; padding:4px 6px; font-size:12px;">
                         <option value="">명부 선택</option>
                         ${candidateNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
                     </select>
-                    <input type="text" id="hist_add_custom_${h.id}" placeholder="직접 이름" style="width:82px; padding:4px 6px; font-size:12px; background:white;">
-                    <input type="number" id="hist_add_g1_${h.id}" class="hist-add-input" placeholder="1G">
-                    <input type="number" id="hist_add_g2_${h.id}" class="hist-add-input" placeholder="2G">
-                    <input type="number" id="hist_add_g3_${h.id}" class="hist-add-input" placeholder="3G">
-                    <input type="number" id="hist_add_g4_${h.id}" class="hist-add-input" placeholder="4G">
-                    <button type="button" onclick="stageAddHistoryMember(${h.id})" style="padding:4px 8px; font-size:11px;">추가</button>
+                    <input type="text" id="hist_add_custom_${hid}" placeholder="직접 이름" style="width:82px; padding:4px 6px; font-size:12px; background:white;">
+                    <input type="number" id="hist_add_g1_${hid}" class="hist-add-input" placeholder="1G">
+                    <input type="number" id="hist_add_g2_${hid}" class="hist-add-input" placeholder="2G">
+                    <input type="number" id="hist_add_g3_${hid}" class="hist-add-input" placeholder="3G">
+                    <input type="number" id="hist_add_g4_${hid}" class="hist-add-input" placeholder="4G">
+                    <button type="button" data-act="hist-add" data-hid="${hid}" style="padding:4px 8px; font-size:11px;">추가</button>
                 </div>
             ` : '';
 
             return `
-            <div class="history-box" id="history_box_${h.id}" style="${isEditing ? 'border: 2px solid #2563eb; background: #eff6ff;' : ''}">
+            <div class="history-box" id="history_box_${hid}" style="${isEditing ? 'border: 2px solid #2563eb; background: #eff6ff;' : ''}">
                 <div style="display: flex; justify-content: space-between; border-bottom: 2px solid var(--primary-color); padding-bottom: 4px; margin-bottom: 8px; align-items: center; flex-wrap: wrap; gap: 6px;">
                     <strong style="font-size: 14px; color: var(--primary-color);">📅 ${escapeHtml(h.date)} ${isEditing ? '<span style="font-size:11px; color:#d97706;">(수정 모드 - 안 친 게임은 0 또는 빈칸)</span>' : ''}</strong>
                     <div class="history-btn-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
@@ -2627,23 +2794,18 @@
                 <div style="overflow-x: auto;">
                     <table class="score-table" style="background: white;">
                         <thead><tr><th>순위</th><th>이름</th><th>1G</th><th>2G</th><th>3G</th><th>4G</th><th>총점</th><th>에버</th>${isEditing ? '<th>관리</th>' : ''}</tr></thead>
-                        <tbody>${activeEditRows.map((r, i) => {
+                        <tbody>${rows.map(({ rid, r, isNew }, i) => {
                             const stats = getAccurateRecordStats(r);
                             const safeName = escapeHtml(r.name);
                             if (isEditing) {
-                                const delAction = r.isNewDraft
-                                    ? `removeDraftHistoryAddition(${h.id}, '${safeName}')`
-                                    : `stageDeleteHistoryMember(${h.id}, '${safeName}')`;
-                                return `<tr>
+                                const gInput = (g) => `<td><input type="number" class="hist-edit-input" data-g="${g}" value="${r['g' + g] || ''}"></td>`;
+                                return `<tr data-rid="${rid}">
                                     <td><strong>${i + 1}위</strong></td>
-                                    <td><strong>${safeName}</strong>${r.isNewDraft ? ' <span class="auto-badge">신규</span>' : ''}</td>
-                                    <td><input type="number" class="hist-edit-input" data-hid="${h.id}" data-name="${safeName}" data-g="1" value="${r.g1 || ''}" oninput="previewHistoryRowEdit(${h.id}, '${safeName}')"></td>
-                                    <td><input type="number" class="hist-edit-input" data-hid="${h.id}" data-name="${safeName}" data-g="2" value="${r.g2 || ''}" oninput="previewHistoryRowEdit(${h.id}, '${safeName}')"></td>
-                                    <td><input type="number" class="hist-edit-input" data-hid="${h.id}" data-name="${safeName}" data-g="3" value="${r.g3 || ''}" oninput="previewHistoryRowEdit(${h.id}, '${safeName}')"></td>
-                                    <td><input type="number" class="hist-edit-input" data-hid="${h.id}" data-name="${safeName}" data-g="4" value="${r.g4 || ''}" oninput="previewHistoryRowEdit(${h.id}, '${safeName}')"></td>
-                                    <td id="hist_edit_tot_${h.id}_${safeName}" style="font-weight:bold; color:#1e40af;">${stats.total}</td>
-                                    <td id="hist_edit_avg_${h.id}_${safeName}" style="font-weight:bold; color:#16a34a;">${stats.avg.toFixed(1)}</td>
-                                    <td><button type="button" class="delete-btn" onclick="${delAction}">삭제</button></td>
+                                    <td><strong>${safeName}</strong>${isNew ? ' <span class="auto-badge">신규</span>' : ''}</td>
+                                    ${gInput(1)}${gInput(2)}${gInput(3)}${gInput(4)}
+                                    <td class="h-tot" style="font-weight:bold; color:#1e40af;">${stats.total}</td>
+                                    <td class="h-avg" style="font-weight:bold; color:#16a34a;">${stats.avg.toFixed(1)}</td>
+                                    <td><button type="button" class="delete-btn" data-act="hist-row-del" data-hid="${hid}" data-rid="${rid}">삭제</button></td>
                                 </tr>`;
                             }
                             return `<tr><td><strong>${i + 1}위</strong></td><td><strong>${safeName}</strong></td><td>${r.g1 || '-'}</td><td>${r.g2 || '-'}</td><td>${r.g3 || '-'}</td><td>${r.g4 || '-'}</td><td><strong>${stats.total}</strong></td><td>${stats.avg.toFixed(1)}</td></tr>`;
@@ -2654,94 +2816,188 @@
         }).join('');
     }
 
-    function loadMoreHistory() { visibleHistoryCount += 5; renderHistory(); }
+    function loadMoreHistory() { visibleHistoryCount += 5; filterHistory(); }
 
     function filterHistory() {
         const selectedMonth = document.getElementById('historyFilterMonthSelect').value;
         const keywordInput = document.getElementById('searchInput').value.toLowerCase().trim();
         const searchTokens = keywordInput.replace(/[./]/g, '-').split(/\s+/).filter(k => k);
 
-        let filtered = history.filter(h => {
-            const hDateClean = h.date.replace(/[-/]/g, '-');
-            const matchMonth = (selectedMonth === 'all' || hDateClean.startsWith(selectedMonth));
-            if (!matchMonth) return false;
+        const filtered = history.filter(h => {
+            if (selectedMonth !== 'all' && monthKey(h.date) !== selectedMonth) return false;
             if (searchTokens.length === 0) return true;
-
-            return searchTokens.some(token => 
-                h.date.toLowerCase().includes(token) || 
-                h.records.some(r => r.name.toLowerCase().includes(token))
+            const dateLower = dateSortKey(h).toLowerCase();
+            return searchTokens.some(token =>
+                dateLower.includes(token) ||
+                h.records.some(r => String(r.name).toLowerCase().includes(token))
             );
         });
 
         renderHistory(filtered);
     }
 
-    function exportToExcel(id) {
-        const record = history.find(h => h.id === id);
-        if (!record) return;
-        let csvContent = '\uFEFF' + "날짜,순위,선수명,1게임,2게임,3게임,4게임,총점,에버리지\n";
-        record.records.forEach((r, idx) => {
+    /* ================= 내보내기 / 가져오기 / 교정 ================= */
+    function recordsToCsvRows(h) {
+        return h.records.map((r, idx) => {
             const stats = getAccurateRecordStats(r);
-            csvContent += `${record.date},${idx + 1}위,${r.name},${r.g1},${r.g2},${r.g3},${r.g4},${stats.total},${stats.avg.toFixed(1)}\n`;
+            return [h.date, `${idx + 1}위`, r.name, r.g1, r.g2, r.g3, r.g4, stats.total, stats.avg.toFixed(1)].map(csvEscape).join(',');
         });
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `기록.csv`; link.click();
+    }
+
+    const CSV_HEADER = "날짜,순위,선수명,1게임,2게임,3게임,4게임,총점,에버리지\n";
+
+    function exportToExcel(hid) {
+        const record = findHistory(hid);
+        if (!record) return;
+        downloadBlob('\uFEFF' + CSV_HEADER + recordsToCsvRows(record).join('\n') + '\n', '기록.csv', 'text/csv;charset=utf-8;');
+    }
+
+    function exportAllCsv() {
+        if (history.length === 0) return alert('데이터가 없습니다.');
+        const lines = [];
+        history.forEach(h => lines.push(...recordsToCsvRows(h)));
+        downloadBlob('\uFEFF' + CSV_HEADER + lines.join('\n') + '\n', '전체기록.csv', 'text/csv;charset=utf-8;');
     }
 
     function exportAllDB() {
         if (history.length === 0) return alert('데이터가 없습니다.');
-        let csvContent = '\uFEFF' + "날짜,순위,선수명,1게임,2게임,3게임,4게임,총점,에버리지\n";
-        history.forEach(h => { h.records.forEach((r, idx) => {
-            const stats = getAccurateRecordStats(r);
-            csvContent += `${h.date},${idx + 1}위,${r.name},${r.g1},${r.g2},${r.g3},${r.g4},${stats.total},${stats.avg.toFixed(1)}\n`;
-        }); });
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `전체백업.csv`; link.click();
+        const payload = {
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            history: history.map(h => ({ id: h.id, date: h.date, records: h.records }))
+        };
+        const d = new Date();
+        const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+        downloadBlob(JSON.stringify(payload, null, 1), `bowling_backup_${stamp}.json`, 'application/json');
     }
 
-    function importCSV(event) {
+    function sanitizeImportedRecord(r) {
+        const name = String(r.name || '').trim().slice(0, 20);
+        if (!name) return null;
+        const g = (k) => { const v = parseFloat(r[k]); return (isNaN(v) || v < 0 || v > 300) ? 0 : v; };
+        const rec = { name, g1: g('g1'), g2: g('g2'), g3: g('g3'), g4: g('g4') };
+        const stats = getAccurateRecordStats(rec);
+        rec.total = stats.total;
+        rec.avg = stats.avg.toFixed(1);
+        ['c1', 'c2', 'c3', 'c4'].forEach(k => { rec[k] = r[k] === true; });
+        rec.coverCount = Number.isFinite(Number(r.coverCount)) ? Number(r.coverCount) : (rec.c1 ? 1 : 0) + (rec.c2 ? 1 : 0) + (rec.c3 ? 1 : 0) + (rec.c4 ? 1 : 0);
+        return rec;
+    }
+
+    function mergeImportedHistory(items) {
+        const updates = {};
+        const usedKeys = new Set(history.map(h => String(h._key)));
+        const byDate = {};
+        history.forEach(h => { byDate[h.date] = { key: h._key, records: [...h.records] }; });
+        const newByDate = {};
+        let added = 0, skipped = 0;
+
+        items.forEach((item, i) => {
+            const date = String(item.date || '').trim();
+            if (!/^\d{4}[-./]\d{2}[-./]\d{2}/.test(date)) { skipped++; return; }
+            const recs = (item.records || []).map(sanitizeImportedRecord).filter(Boolean);
+            if (recs.length === 0) { skipped++; return; }
+
+            let target = byDate[date];
+            if (!target) {
+                let id = new Date(date.split(' ')[0].replace(/[./]/g, '-')).getTime() || (Date.now() + i);
+                while (usedKeys.has(String(id))) id++;
+                usedKeys.add(String(id));
+                target = byDate[date] = { key: String(id), records: [], isNew: true, id, date };
+            }
+            recs.forEach(nr => {
+                const idx = target.records.findIndex(r => String(r.name).trim() === nr.name);
+                if (idx !== -1) target.records[idx] = nr; else target.records.push(nr);
+                added++;
+            });
+            newByDate[date] = target;
+        });
+
+        Object.keys(newByDate).forEach(date => {
+            const t = newByDate[date];
+            t.records.sort((a, b) => b.total - a.total);
+            if (t.isNew) updates['bowling_history/' + t.key] = { id: t.id, date: t.date, records: t.records };
+            else updates[`bowling_history/${t.key}/records`] = t.records;
+        });
+
+        if (Object.keys(updates).length === 0) return Promise.resolve({ added, skipped });
+        return db.ref().update(updates).then(() => ({ added, skipped }));
+    }
+
+    function importBackupFile(event) {
         const file = event.target.files[0];
+        event.target.value = '';
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = function(e) {
-            const lines = e.target.result.split('\n');
-            if (lines.length < 2) return alert('올바르지 않은 파일입니다.');
-            if (confirm("데이터를 병합하시겠습니까?")) {
-                let map = {};
-                history.forEach(h => { map[h.date] = [...h.records]; });
-                for (let i = 1; i < lines.length; i++) {
-                    const line = lines[i].trim();
-                    if (!line) continue;
-                    const cols = line.split(',');
-                    if (cols.length < 8) continue;
-                    let dateStr = cols[0].includes('-') ? cols[0] : cols[1];
-                    let name = cols[2].trim();
-                    let g1 = parseFloat(cols[3]) || 0, g2 = parseFloat(cols[4]) || 0, g3 = parseFloat(cols[5]) || 0, g4 = parseFloat(cols[6]) || 0;
-                    const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
-                    if (!map[dateStr]) map[dateStr] = [];
-                    let recs = map[dateStr];
-                    let existing = recs.find(r => String(r.name).trim() === name);
-                    if (existing) Object.assign(existing, { g1, g2, g3, g4, total: stats.total, avg: stats.avg.toFixed(1) });
-                    else recs.push({ name, g1, g2, g3, g4, total: stats.total, avg: stats.avg.toFixed(1), coverCount: 0 });
+        reader.onload = function (e) {
+            let items = [];
+            const text = String(e.target.result || '');
+            try {
+                if (/\.json$/i.test(file.name)) {
+                    const parsed = JSON.parse(text);
+                    items = Array.isArray(parsed) ? parsed : (parsed.history || []);
+                } else {
+                    const rows = parseCSV(text.replace(/^\uFEFF/, ''));
+                    const map = {};
+                    for (let i = 1; i < rows.length; i++) {
+                        const cols = rows[i];
+                        if (cols.length < 8) continue;
+                        const c0 = String(cols[0] || '').trim();
+                        const dateStr = /^\d{4}[-./]\d{2}[-./]\d{2}/.test(c0) ? c0 : String(cols[1] || '').trim();
+                        if (!map[dateStr]) map[dateStr] = { date: dateStr, records: [] };
+                        map[dateStr].records.push({ name: cols[2], g1: cols[3], g2: cols[4], g3: cols[5], g4: cols[6] });
+                    }
+                    items = Object.values(map);
                 }
-                history = Object.keys(map).map(date => ({ id: new Date(date.split(' ')[0]).getTime() || Date.now(), date, records: map[date] }));
-                syncHistoryToDB();
-                alert('완료되었습니다!');
+            } catch (err) {
+                return alert('파일을 읽을 수 없습니다: ' + err.message);
             }
+            if (items.length === 0) return alert('가져올 데이터가 없습니다.');
+            if (!confirm(`${items.length}개 날짜의 기록을 기존 데이터에 병합하시겠습니까?\n(같은 날짜·같은 이름은 덮어씁니다)`)) return;
+            mergeImportedHistory(items)
+                .then(r => alert(`완료되었습니다. (반영 ${r.added}건, 건너뜀 ${r.skipped}건)`))
+                .catch(dbErr);
         };
         reader.readAsText(file, 'utf-8');
     }
 
-    function deleteHistory(id) {
-        if (confirm('삭제하시겠습니까?')) { history = history.filter(h => h.id !== id); syncHistoryToDB(); }
+    function normalizeAllHistoryDB() {
+        checkAdminAndExecute(() => {
+            const updates = {};
+            let changedCount = 0;
+            history.forEach(h => {
+                let changed = false;
+                const records = h.records.map(r => {
+                    const stats = getAccurateRecordStats(r);
+                    const newAvgStr = stats.avg.toFixed(1);
+                    if (Number(r.total) !== stats.total || String(r.avg) !== newAvgStr) {
+                        changed = true;
+                        changedCount++;
+                        return { ...r, total: stats.total, avg: newAvgStr };
+                    }
+                    return r;
+                });
+                if (changed) {
+                    records.sort((a, b) => b.total - a.total);
+                    updates[`bowling_history/${h._key}/records`] = records;
+                }
+            });
+
+            if (changedCount === 0) return alert('모든 DB 기록이 이미 최신 계산식과 일치합니다.');
+            db.ref().update(updates)
+                .then(() => alert(`총 ${changedCount}건의 과거 기록 에버리지 및 총점이 DB에 일괄 교정되었습니다.`))
+                .catch(dbErr);
+        });
     }
 
     function resetData() {
         checkAdminAndExecute(() => {
-            if (confirm('초기화하시겠습니까?')) { players = []; syncPlayersToDB(); document.getElementById('resultCard').style.display = 'none'; document.getElementById('waitingNoticeCard').style.display = 'block'; db.ref('bowling_matchActive').set(false); }
+            if (!confirm('회원 명부를 모두 초기화하시겠습니까?')) return;
+            db.ref().update({ bowling_players: null, bowling_matchActive: false }).catch(dbErr);
         });
     }
 
+    /* ================= 통계 ================= */
     function toggleStatMode() {
         const mode = document.querySelector('input[name="statMode"]:checked').value;
         document.getElementById('teamStatView').style.display = mode === 'team' ? 'block' : 'none';
@@ -2749,24 +3005,47 @@
         if (mode === 'team') renderTeamStats(); else renderIndividualStats();
     }
 
-    function updateStatistics() { populateStatPlayerSelect(); populateAttendanceMonthSelects(); populateIndivMonthSelects(); populateClubStatMonthSelects(); populateHistoryMonthDropdown(); toggleStatMode(); }
-
-    function populateStatPlayerSelect() {
-        let set = new Set();
-        players.forEach(p => { if (p && p.name && !isMemberHidden(p.name)) set.add(String(p.name).trim()); });
-        history.forEach(h => { if(h && h.records) h.records.forEach(r => { if (r && r.name && !isMemberHidden(r.name)) set.add(String(r.name).trim()); }); });
-        allPlayerNames = Array.from(set).sort();
-        filterStatPlayerDropdown();
+    function isHistoryTabActive() {
+        return document.getElementById('history-tab').classList.contains('active');
     }
 
-    function filterStatPlayerDropdown() {
+    function updateStatistics() {
+        statsDirty = true;
+        if (isHistoryTabActive()) flushStatistics();
+    }
+
+    function flushStatistics() {
+        if (!statsDirty && history.length > 0 && teamAvgChartInstance) return;
+        statsDirty = false;
+        populateStatPlayerSelect();
+        fillRangeSelects('attendStartMonth', 'attendEndMonth');
+        fillRangeSelects('indivStartMonth', 'indivEndMonth');
+        fillRangeSelects('clubStatStartMonth', 'clubStatEndMonth');
+        toggleStatMode();
+    }
+
+    function populateStatPlayerSelect() {
+        const set = new Set();
+        players.forEach(p => { if (p && p.name && !isMemberHidden(p.name)) set.add(String(p.name).trim()); });
+        history.forEach(h => { if (h && h.records) h.records.forEach(r => { if (r && r.name && !isMemberHidden(r.name)) set.add(String(r.name).trim()); }); });
+        allPlayerNames = Array.from(set).sort();
+        filterStatPlayerDropdown(false);
+    }
+
+    function filterStatPlayerDropdown(render = true) {
         const query = document.getElementById('statPlayerSearch').value.toLowerCase().trim();
         const select = document.getElementById('statPlayerSelect');
         const currentSelected = select.value;
         const filtered = allPlayerNames.filter(n => n.toLowerCase().includes(query));
         select.innerHTML = filtered.length === 0 ? '<option value="">없음</option>' : filtered.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
         if (filtered.includes(currentSelected)) select.value = currentSelected;
-        renderIndividualStats();
+        if (render) renderIndividualStats();
+    }
+
+    function inMonthRange(h, startM, endM) {
+        const hm = monthKey(h.date);
+        if (!hm) return true;
+        return (!startM || hm >= startM) && (!endM || hm <= endM);
     }
 
     function renderTeamStats() {
@@ -2775,41 +3054,41 @@
 
         const chrono = [...history].reverse();
         document.getElementById('statTotalMeets').innerText = `${history.length}회`;
-        let totalSum = 0, totalCount = 0;
+        let totalScoreSum = 0, totalGames = 0;
         const teamAvgs = chrono.map(h => {
-            let hSum = 0, valid = 0;
+            let hScoreSum = 0, hGames = 0;
             h.records.forEach(r => {
                 if (!isMemberHidden(r.name)) {
                     const stats = getAccurateRecordStats(r);
-                    if (stats.avg > 0) { hSum += stats.avg; totalSum += stats.avg; totalCount++; valid++; }
+                    if (stats.validGames > 0) {
+                        hScoreSum += stats.total;
+                        hGames += stats.validGames;
+                        totalScoreSum += stats.total;
+                        totalGames += stats.validGames;
+                    }
                 }
             });
-            return valid > 0 ? (hSum / valid).toFixed(1) : 0;
+            return hGames > 0 ? (hScoreSum / hGames).toFixed(1) : 0;
         });
-        document.getElementById('statOverallAvg').innerText = totalCount > 0 ? `${(totalSum / totalCount).toFixed(1)}` : '0';
+        document.getElementById('statOverallAvg').innerText = totalGames > 0 ? `${(totalScoreSum / totalGames).toFixed(1)}` : '0';
 
         if (teamAvgChartInstance) teamAvgChartInstance.destroy();
         teamAvgChartInstance = new Chart(document.getElementById('teamAvgChart').getContext('2d'), {
-            type: 'line', data: { labels: chrono.map(h => h.date.split(' ')[0]), datasets: [{ label: '팀 평균', data: teamAvgs, borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', fill: true }] },
+            type: 'line', data: { labels: chrono.map(h => String(h.date).split(' ')[0]), datasets: [{ label: '팀 평균', data: teamAvgs, borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', fill: true }] },
             options: { responsive: true, maintainAspectRatio: false }
         });
 
         const startM = document.getElementById('attendStartMonth').value, endM = document.getElementById('attendEndMonth').value;
-        const filteredH = history.filter(h => {
-            const m = h.date.match(/^(\d{4}[-./]\d{2})/);
-            if (!m) return true;
-            const hm = m[1].replace(/[-/]/g, '-');
-            return (!startM || hm >= startM) && (!endM || hm <= endM);
-        });
+        const filteredH = history.filter(h => inMonthRange(h, startM, endM));
 
-        let attend = {};
+        const attend = {};
         filteredH.forEach(h => h.records.forEach(r => {
             const cleanName = String(r.name).trim();
             if (!isMemberHidden(cleanName)) attend[cleanName] = (attend[cleanName] || 0) + 1;
         }));
         const showAll = document.getElementById('showAllAttendance').checked;
-        let sortedAttend = Object.keys(attend).map(n => ({ name: n, count: attend[n] })).sort((a,b) => b.count - a.count);
-        
+        let sortedAttend = Object.keys(attend).map(n => ({ name: n, count: attend[n] })).sort((a, b) => b.count - a.count);
+
         document.getElementById('attendanceChartTitle').innerText = showAll ? '🏆 멤버별 출석률 (전체)' : '🏆 멤버별 출석률 (Top 10)';
         if (!showAll) sortedAttend = sortedAttend.slice(0, 10);
         document.getElementById('attendanceChartWrapper').style.height = (showAll && sortedAttend.length > 10) ? `${Math.max(240, sortedAttend.length * 28)}px` : '240px';
@@ -2827,29 +3106,25 @@
         if (!name || history.length === 0 || isMemberHidden(name)) {
             document.getElementById('indivStatContent').style.display = 'none';
             document.getElementById('emptyIndivStats').style.display = 'block';
-            renderClubStatsTable();
             return;
         }
         document.getElementById('indivStatContent').style.display = 'block'; document.getElementById('emptyIndivStats').style.display = 'none';
 
-        const filteredH = history.filter(h => {
-            const m = h.date.match(/^(\d{4}[-./]\d{2})/);
-            if (!m) return true;
-            const hm = m[1].replace(/[-/]/g, '-');
-            return (!startM || hm >= startM) && (!endM || hm <= endM);
-        });
-
+        const filteredH = history.filter(h => inMonthRange(h, startM, endM));
         const chrono = [...filteredH].reverse();
-        let attend = 0, sumAvg = 0, validG = 0, high = 0, covers = 0;
+        let attend = 0, sumTotal = 0, totalGames = 0, high = 0, covers = 0;
         const cleanSelected = String(name).trim();
         const avgs = chrono.map(h => {
             const r = h.records.find(rec => String(rec.name).trim() === cleanSelected);
             if (r) {
                 const stats = getAccurateRecordStats(r);
                 attend++;
-                if (stats.avg > 0) { sumAvg += stats.avg; validG++; }
+                if (stats.validGames > 0) {
+                    sumTotal += stats.total;
+                    totalGames += stats.validGames;
+                }
                 [r.g1, r.g2, r.g3, r.g4].forEach(g => { if (parseFloat(g) > high) high = parseFloat(g); });
-                covers += (r.coverCount !== undefined ? r.coverCount : ((r.c1?1:0)+(r.c2?1:0)+(r.c3?1:0)+(r.c4?1:0)));
+                covers += (r.coverCount !== undefined ? r.coverCount : ((r.c1 ? 1 : 0) + (r.c2 ? 1 : 0) + (r.c3 ? 1 : 0) + (r.c4 ? 1 : 0)));
                 return stats.avg;
             }
             return null;
@@ -2857,13 +3132,13 @@
 
         document.getElementById('indivAttendRate').innerText = `${filteredH.length > 0 ? ((attend / filteredH.length) * 100).toFixed(0) : 0}%`;
         document.getElementById('indivAttendCount').innerText = `출석 ${attend}회`;
-        document.getElementById('indivOverallAvg').innerText = validG > 0 ? `${(sumAvg / validG).toFixed(1)}` : '0';
+        document.getElementById('indivOverallAvg').innerText = totalGames > 0 ? `${(sumTotal / totalGames).toFixed(1)}` : '0';
         document.getElementById('indivHighGame').innerText = `${high}`;
         document.getElementById('indivCoverCount').innerText = `${covers}회`;
 
         if (indivAvgChartInstance) indivAvgChartInstance.destroy();
         indivAvgChartInstance = new Chart(document.getElementById('indivAvgChart').getContext('2d'), {
-            type: 'line', data: { labels: chrono.map(h => h.date.split(' ')[0]), datasets: [{ label: `${name} 에버`, data: avgs, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)', fill: true, spanGaps: true }] },
+            type: 'line', data: { labels: chrono.map(h => String(h.date).split(' ')[0]), datasets: [{ label: `${name} 에버`, data: avgs, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)', fill: true, spanGaps: true }] },
             options: { responsive: true, maintainAspectRatio: false }
         });
 
@@ -2872,22 +3147,19 @@
 
     function getClubStatsArrayData() {
         const startM = document.getElementById('clubStatStartMonth').value, endM = document.getElementById('clubStatEndMonth').value;
-        const filteredH = history.filter(h => {
-            const m = h.date.match(/^(\d{4}[-./]\d{2})/);
-            if (!m) return true;
-            const hm = m[1].replace(/[-/]/g, '-');
-            return (!startM || hm >= startM) && (!endM || hm <= endM);
-        });
+        const filteredH = history.filter(h => inMonthRange(h, startM, endM));
 
-        let map = {};
+        const map = {};
         filteredH.forEach(h => h.records.forEach(r => {
             const cleanName = String(r.name || '').trim();
             if (!cleanName || isMemberHidden(cleanName)) return;
             const stats = getAccurateRecordStats(r);
-            if (!map[cleanName]) map[cleanName] = { name: cleanName, sum: 0, count: 0, high: 0, low: 999, games: 0 };
-            if (stats.avg > 0) { map[cleanName].sum += stats.avg; map[cleanName].count++; }
+            if (!map[cleanName]) map[cleanName] = { name: cleanName, sumTotal: 0, high: 0, low: 999, games: 0 };
+            if (stats.validGames > 0) {
+                map[cleanName].sumTotal += stats.total;
+            }
             [r.g1, r.g2, r.g3, r.g4].forEach(g => {
-                let s = parseFloat(g);
+                const s = parseFloat(g);
                 if (s > 0) {
                     if (s > map[cleanName].high) map[cleanName].high = s;
                     if (s < map[cleanName].low) map[cleanName].low = s;
@@ -2896,25 +3168,33 @@
             });
         }));
 
-        let arr = Object.values(map).map(item => ({
+        const arr = Object.values(map).map(item => ({
             name: item.name,
-            avg: parseFloat(item.count > 0 ? (item.sum / item.count).toFixed(1) : 0),
+            avg: parseFloat(item.games > 0 ? (item.sumTotal / item.games).toFixed(1) : 0),
             high: item.high,
             low: item.low === 999 ? 0 : item.low,
             diff: (item.high > 0 && item.low !== 999) ? (item.high - item.low) : 0,
             games: item.games
         }));
 
-        arr.sort((a,b) => {
-            let vA = a[currentSortColumn], vB = b[currentSortColumn];
-            return typeof vA === 'string' ? (currentSortDirection === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA)) : (currentSortDirection === 'asc' ? vA - vB : vB - vA);
+        // 에버리지 기준 고유 순위(rank) 먼저 부여
+        arr.sort((a, b) => b.avg - a.avg || b.games - a.games);
+        arr.forEach((item, idx) => { item.rank = idx + 1; });
+
+        // 선택된 컬럼으로 정렬
+        arr.sort((a, b) => {
+            const col = currentSortColumn === 'rank' ? 'rank' : currentSortColumn;
+            const vA = a[col], vB = b[col];
+            return typeof vA === 'string'
+                ? (currentSortDirection === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA))
+                : (currentSortDirection === 'asc' ? vA - vB : vB - vA);
         });
         return { clubStatsArray: arr, startMonth: startM, endMonth: endM };
     }
 
     function sortClubStats(col) {
         if (currentSortColumn === col) currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
-        else { currentSortColumn = col; currentSortDirection = col === 'name' ? 'asc' : 'desc'; }
+        else { currentSortColumn = col; currentSortDirection = (col === 'name' || col === 'rank') ? 'asc' : 'desc'; }
         renderClubStatsTable();
     }
 
@@ -2923,9 +3203,9 @@
         const tbody = document.getElementById('clubStatsTableBody');
         if (!tbody) return;
         if (clubStatsArray.length === 0) return tbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; color: #94a3b8;">데이터 없음</td></tr>`;
-        tbody.innerHTML = clubStatsArray.map((item, i) => `
+        tbody.innerHTML = clubStatsArray.map((item) => `
             <tr>
-                <td><strong>${i + 1}위</strong></td>
+                <td><strong>${item.rank}위</strong></td>
                 <td><strong>${escapeHtml(item.name)}</strong></td>
                 <td style="color: var(--primary-color); font-weight: bold;">${item.avg.toFixed(1)}</td>
                 <td style="color: #16a34a; font-weight: bold;">${item.high}</td>
@@ -2937,7 +3217,7 @@
     }
 
     function openMemberFilterModal() {
-        let set = new Set();
+        const set = new Set();
         players.forEach(p => { if (p && p.name) set.add(String(p.name).trim()); });
         history.forEach(h => { if (h && h.records) h.records.forEach(r => { if (r && r.name) set.add(String(r.name).trim()); }); });
         const names = Array.from(set).sort();
@@ -2957,16 +3237,16 @@
     function toggleAllMemberFilter(status) { document.querySelectorAll('.member-filter-chk').forEach(c => c.checked = status); }
 
     function saveMemberFilterSettings() {
-        let newH = {};
-        document.querySelectorAll('.member-filter-chk').forEach(c => {
-            const cleanName = String(c.getAttribute('data-name') || '').trim();
-            if (!c.checked && cleanName) newH[cleanName] = true;
-        });
-        db.ref('bowling_hiddenStatMembers').set(newH).then(() => {
-            hiddenStatMembers = newH;
-            closeMemberFilterModal();
-            updateStatistics();
-            alert('저장되었습니다.');
+        checkAdminAndExecute(() => {
+            const newH = {};
+            document.querySelectorAll('.member-filter-chk').forEach(c => {
+                const cleanName = String(c.getAttribute('data-name') || '').trim();
+                if (!c.checked && cleanName) newH[cleanName] = true;
+            });
+            db.ref('bowling_hiddenStatMembers').set(Object.keys(newH).length ? newH : null).then(() => {
+                closeMemberFilterModal();
+                alert('저장되었습니다.');
+            }).catch(dbErr);
         });
     }
 
@@ -2974,9 +3254,8 @@
         const { clubStatsArray } = getClubStatsArrayData();
         if (clubStatsArray.length === 0) return;
         let csv = '\uFEFF' + "순위,이름,에버리지,High,Low,편차,게임수\n";
-        clubStatsArray.forEach((item, i) => { csv += `${i+1}위,${item.name},${item.avg},${item.high},${item.low},${item.diff},${item.games}\n`; });
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `클럽통계.csv`; link.click();
+        clubStatsArray.forEach((item) => { csv += [`${item.rank}위`, item.name, item.avg, item.high, item.low, item.diff, item.games].map(csvEscape).join(',') + '\n'; });
+        downloadBlob(csv, '클럽통계.csv', 'text/csv;charset=utf-8;');
     }
 </script>
 
