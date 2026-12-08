@@ -175,7 +175,12 @@
         .auth-bar { display: flex; justify-content: space-between; align-items: center; background: #e2e8f0; padding: 6px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 12px; flex-wrap: wrap; gap: 6px; }
         .notice-banner { text-align: center; padding: 20px; background: #f1f5f9; border-radius: 10px; color: #475569; font-size: 14px; font-weight: 600; }
         .notice-feed-item { background: #f8fafc; border-left: 4px solid var(--primary-color); padding: 10px 12px; border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
-        .notice-feed-img { max-width: 100%; max-height: 280px; border-radius: 8px; margin-top: 8px; border: 1px solid var(--border-color); object-fit: contain; cursor: pointer; display: block; }
+        .notice-feed-item.pinned { background: #fffbeb; border-left: 4px solid #d97706; border-top: 1px solid #fde68a; border-right: 1px solid #fde68a; border-bottom: 1px solid #fde68a; }
+        .pin-badge { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 700; background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
+        .notice-img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+        .notice-img-card { position: relative; background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px; padding: 4px; text-align: center; }
+        .notice-feed-img { width: 100%; max-height: 220px; border-radius: 6px; object-fit: contain; cursor: pointer; display: block; }
+        .notice-img-remove-btn { position: absolute; top: 6px; right: 6px; background: rgba(239, 68, 68, 0.92); color: #fff; border: none; border-radius: 999px; width: 22px; height: 22px; font-size: 12px; line-height: 1; padding: 0; cursor: pointer; }
         .notice-edit-box { background: #eff6ff; border: 1px solid #93c5fd; border-radius: 8px; padding: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
         
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; padding: 15px; box-sizing: border-box; }
@@ -219,7 +224,7 @@
     <div class="auth-bar" id="authBar">
         <span>모드: <strong id="modeIndicator" style="color: var(--primary-color);">일반 회원</strong> <span id="userInfoDisplay" style="font-size: 11px; color: #64748b;"></span></span>
         <div style="display: flex; gap: 5px; flex-wrap: wrap;">
-            <button id="pushEnableBtn" onclick="enablePushNotifications()" style="padding: 4px 8px; font-size: 11px; background: #0284c7;">🔔 알림 허용</button>
+            <button id="pushEnableBtn" onclick="togglePushNotifications()" style="padding: 4px 8px; font-size: 11px; background: #0284c7;">🔔 알림 허용</button>
             <button id="authSwitchBtn" onclick="toggleAuthMode()" style="padding: 4px 10px; font-size: 11px; display: none;">관리자 전환</button>
             <button onclick="logoutSession()" class="danger" style="padding: 4px 8px; font-size: 11px;">로그아웃</button>
         </div>
@@ -380,17 +385,20 @@
                 </div>
                 <textarea id="noticeBody" rows="3" placeholder="내용을 입력하세요 (일시, 볼링장, 오일 패턴, 전달사항 등)"></textarea>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #ffffff; border: 1px dashed #93c5fd; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #334155;">
-                    <span>🖼️ <strong>사진 첨부:</strong> 이 영역이나 작성 칸에 <strong>Ctrl+V</strong>로 붙여넣거나 파일 선택</span>
-                    <input type="file" id="noticeImageFile" accept="image/*" style="width: auto; max-width: 210px; font-size: 11px; padding: 4px;" onchange="handleNoticeImageFile(this)">
-                    <button type="button" class="secondary" onclick="clearNoticeDraftImage()" style="padding: 4px 8px; font-size: 11px;">사진 지우기</button>
+                    <span>🖼️ <strong>사진 추가 (여러 장 가능):</strong> <strong>Ctrl+V</strong>로 계속 붙여넣거나 여러 파일 선택</span>
+                    <input type="file" id="noticeImageFile" accept="image/*" multiple style="width: auto; max-width: 210px; font-size: 11px; padding: 4px;" onchange="handleNoticeImageFiles(this)">
+                    <button type="button" class="secondary" onclick="clearNoticeDraftImages()" style="padding: 4px 8px; font-size: 11px;">전체 사진 지우기</button>
                 </div>
-                <div id="noticeDraftImagePreviewBox" style="display: none; position: relative; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; text-align: center;">
-                    <img id="noticeDraftImagePreview" src="" alt="첨부 미리보기" style="max-width: 100%; max-height: 220px; border-radius: 6px; object-fit: contain;">
-                </div>
+                <div id="noticeDraftImagesPreviewBox" style="display: none; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px;"></div>
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                    <label style="font-size: 12px; color: #1e40af; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                        <input type="checkbox" id="sendNoticePushChk" checked style="width: 15px; height: 15px;"> 등록 즉시 전체 회원에게 푸시 알림 보내기
-                    </label>
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+                        <label style="font-size: 12px; color: #1e40af; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                            <input type="checkbox" id="sendNoticePushChk" checked style="width: 15px; height: 15px;"> 등록 즉시 전체 회원에게 푸시 알림 보내기
+                        </label>
+                        <label style="font-size: 12px; color: #0f172a; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                            <input type="checkbox" id="pinNoticeChk" style="width: 15px; height: 15px;"> 📌 상단 고정
+                        </label>
+                    </div>
                     <button class="success" onclick="publishClubNotice()" style="padding: 8px 14px; font-size: 13px;">등록 및 알림 발송</button>
                 </div>
             </div>
@@ -620,12 +628,15 @@
     const db = firebase.database();
 
     let foregroundMessagingInitialized = false;
+    let pushEnabledState = false;
+
     function initForegroundPushListener() {
         if (foregroundMessagingInitialized) return;
         try {
             if (firebase.messaging && firebase.messaging.isSupported()) {
                 const messaging = firebase.messaging();
                 messaging.onMessage((payload) => {
+                    if (!pushEnabledState) return;
                     const notif = payload.notification || {};
                     const data = payload.data || {};
                     const title = notif.title || data.title || '🎳 Bowling Connection 알림';
@@ -678,9 +689,9 @@
     let approvedUsers = {};
     let subAdmins = {};
     let clubNotices = [];
-    let draftNoticeImageData = '';
+    let draftNoticeImages = [];
     let editingNoticeId = null;
-    let editingNoticeImageData = '';
+    let editingNoticeImages = [];
     let pushConfig = { gasUrl: '', pushSecret: '', vapidKey: '' };
     let currentTeamCount = "4"; 
     let isAdmin = false;
@@ -712,6 +723,17 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function normalizeNoticeImages(notice) {
+        if (!notice) return [];
+        if (Array.isArray(notice.images) && notice.images.length > 0) {
+            return notice.images.filter(Boolean);
+        }
+        if (notice.imageData) {
+            return [notice.imageData];
+        }
+        return [];
     }
 
     function isMemberHidden(name) {
@@ -793,19 +815,29 @@
         });
     }
 
+    function updatePushButtonUI() {
+        const btn = document.getElementById('pushEnableBtn');
+        if (!btn) return;
+        if (pushEnabledState && Notification.permission === 'granted') {
+            btn.innerText = '🔔 알림 설정됨';
+            btn.style.background = '#16a34a';
+        } else {
+            btn.innerText = '🔕 알림 꺼짐 (허용)';
+            btn.style.background = '#64748b';
+        }
+    }
+
     function checkExistingPushTokenStatus(uid) {
         if (!uid) return;
         db.ref(`bowling_fcmTokens/${uid}`).once('value').then((snap) => {
-            const btn = document.getElementById('pushEnableBtn');
-            if (!btn) return;
-            if (snap.exists() && snap.val().token && Notification.permission === 'granted') {
-                btn.innerText = '🔔 알림 설정됨';
-                btn.style.background = '#16a34a';
+            const val = snap.val();
+            if (snap.exists() && val && val.token && val.enabled !== false && Notification.permission === 'granted') {
+                pushEnabledState = true;
                 initForegroundPushListener();
             } else {
-                btn.innerText = '🔔 알림 허용';
-                btn.style.background = '#0284c7';
+                pushEnabledState = false;
             }
+            updatePushButtonUI();
         });
     }
 
@@ -849,6 +881,8 @@
                 currentUser = null;
                 isAdmin = false;
                 isSuperAdmin = false;
+                pushEnabledState = false;
+                updatePushButtonUI();
                 checkAuthAndRender();
             }
         });
@@ -875,7 +909,11 @@
         db.ref('bowling_notices').on('value', (snapshot) => {
             const raw = snapshot.val() || [];
             clubNotices = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-            clubNotices.sort((a, b) => (b.id || 0) - (a.id || 0));
+            clubNotices.sort((a, b) => {
+                const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+                if (pinDiff !== 0) return pinDiff;
+                return (b.id || 0) - (a.id || 0);
+            });
             renderClubNotices();
         });
 
@@ -1107,7 +1145,7 @@
             draftHistoryAdditions = {};
             draftHistoryDeletions = {};
             editingNoticeId = null;
-            editingNoticeImageData = '';
+            editingNoticeImages = [];
         } else {
             normalizeAllHistoryDB(true);
         }
@@ -1229,14 +1267,41 @@
         });
     }
 
-    async function enablePushNotifications() {
+    async function togglePushNotifications() {
         if (!currentUser || !currentUser.uid) return alert('로그인 후 이용해 주세요.');
+
+        if (pushEnabledState) {
+            if (!confirm('푸시 알림을 해제하시겠습니까?\n(다시 받으려면 버튼을 눌러 허용할 수 있습니다.)')) return;
+            try {
+                if (firebase.messaging && firebase.messaging.isSupported()) {
+                    const messaging = firebase.messaging();
+                    const swReg = await navigator.serviceWorker.ready;
+                    const tokenOptions = { serviceWorkerRegistration: swReg };
+                    if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
+                    const currentToken = await messaging.getToken(tokenOptions).catch(() => null);
+                    if (currentToken) {
+                        await messaging.deleteToken(currentToken).catch(() => {});
+                    }
+                }
+                await db.ref(`bowling_fcmTokens/${currentUser.uid}`).remove();
+                pushEnabledState = false;
+                updatePushButtonUI();
+                alert('푸시 알림이 해제되었습니다.');
+            } catch (err) {
+                console.error('푸시 알림 해제 오류:', err);
+                alert('알림 해제 중 오류가 발생했습니다: ' + err.message);
+            }
+            return;
+        }
+
         if (!('Notification' in window)) return alert('이 브라우저는 푸시 알림을 지원하지 않습니다.');
 
         try {
             const permission = await Notification.requestPermission();
             if (permission !== 'granted') {
-                return alert('알림 권한이 거부되었습니다. 브라우저 설정에서 알림을 허용해 주세요.');
+                pushEnabledState = false;
+                updatePushButtonUI();
+                return alert('알림 권한이 차단/거부되어 있습니다. 브라우저 주소창 옆 설정에서 알림을 허용해 주세요.');
             }
 
             if (firebase.messaging && firebase.messaging.isSupported()) {
@@ -1250,11 +1315,12 @@
                     await db.ref(`bowling_fcmTokens/${currentUser.uid}`).set({
                         token: token,
                         name: currentUser.name,
+                        enabled: true,
                         updatedAt: Date.now()
                     });
+                    pushEnabledState = true;
                     initForegroundPushListener();
-                    const btn = document.getElementById('pushEnableBtn');
-                    if (btn) { btn.innerText = '🔔 알림 설정됨'; btn.style.background = '#16a34a'; }
+                    updatePushButtonUI();
                     alert('푸시 알림이 활성화되었습니다!');
                 }
             } else {
@@ -1327,46 +1393,85 @@
         });
     }
 
-    function setDraftNoticeImage(dataUrl) {
-        draftNoticeImageData = dataUrl || '';
-        const box = document.getElementById('noticeDraftImagePreviewBox');
-        const img = document.getElementById('noticeDraftImagePreview');
-        if (!box || !img) return;
-        if (draftNoticeImageData) {
-            img.src = draftNoticeImageData;
-            box.style.display = 'block';
-        } else {
-            img.src = '';
+    function renderDraftNoticeImagesPreview() {
+        const box = document.getElementById('noticeDraftImagesPreviewBox');
+        if (!box) return;
+        if (!draftNoticeImages || draftNoticeImages.length === 0) {
+            box.innerHTML = '';
             box.style.display = 'none';
+            return;
         }
+        box.style.display = 'block';
+        box.innerHTML = `
+            <div style="font-size: 11px; color: #475569; margin-bottom: 6px;">첨부된 사진 (${draftNoticeImages.length}장)</div>
+            <div class="notice-img-grid">
+                ${draftNoticeImages.map((src, idx) => `
+                    <div class="notice-img-card">
+                        <button type="button" class="notice-img-remove-btn" onclick="removeDraftNoticeImage(${idx})" title="삭제">✕</button>
+                        <img src="${src}" alt="첨부 미리보기 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">
+                    </div>
+                `).join('')}
+            </div>
+        `;
     }
 
-    function clearNoticeDraftImage() {
-        setDraftNoticeImage('');
+    function addDraftNoticeImages(dataUrls) {
+        const valid = (Array.isArray(dataUrls) ? dataUrls : [dataUrls]).filter(Boolean);
+        if (valid.length === 0) return;
+        draftNoticeImages = [...draftNoticeImages, ...valid];
+        renderDraftNoticeImagesPreview();
+    }
+
+    function removeDraftNoticeImage(index) {
+        draftNoticeImages = draftNoticeImages.filter((_, i) => i !== index);
+        renderDraftNoticeImagesPreview();
+    }
+
+    function clearNoticeDraftImages() {
+        draftNoticeImages = [];
+        renderDraftNoticeImagesPreview();
         const fileInp = document.getElementById('noticeImageFile');
         if (fileInp) fileInp.value = '';
     }
 
-    async function handleNoticeImageFile(inputEl) {
-        const file = inputEl && inputEl.files && inputEl.files[0];
-        if (!file) return;
+    async function handleNoticeImageFiles(inputEl) {
+        const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+        if (files.length === 0) return;
         try {
-            const compressed = await compressImageToDataUrl(file);
-            setDraftNoticeImage(compressed);
+            const compressedList = [];
+            for (const f of files) {
+                compressedList.push(await compressImageToDataUrl(f));
+            }
+            addDraftNoticeImages(compressedList);
         } catch (err) {
             alert(err.message);
+        } finally {
             inputEl.value = '';
         }
     }
 
-    async function handleEditNoticeImageFile(inputEl) {
-        const file = inputEl && inputEl.files && inputEl.files[0];
-        if (!file) return;
+    function removeEditingNoticeImageAt(index) {
+        editingNoticeImages = editingNoticeImages.filter((_, i) => i !== index);
+        renderClubNotices();
+    }
+
+    function clearEditingNoticeImages() {
+        editingNoticeImages = [];
+        renderClubNotices();
+    }
+
+    async function handleEditNoticeImageFiles(inputEl) {
+        const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+        if (files.length === 0) return;
         try {
-            editingNoticeImageData = await compressImageToDataUrl(file);
+            for (const f of files) {
+                const compressed = await compressImageToDataUrl(f);
+                editingNoticeImages.push(compressed);
+            }
             renderClubNotices();
         } catch (err) {
             alert(err.message);
+        } finally {
             inputEl.value = '';
         }
     }
@@ -1376,14 +1481,14 @@
         const items = e.clipboardData && e.clipboardData.items;
         if (!items) return;
 
-        let imageFile = null;
+        const imageFiles = [];
         for (let i = 0; i < items.length; i++) {
             if (items[i].type && items[i].type.startsWith('image/')) {
-                imageFile = items[i].getAsFile();
-                break;
+                const file = items[i].getAsFile();
+                if (file) imageFiles.push(file);
             }
         }
-        if (!imageFile) return;
+        if (imageFiles.length === 0) return;
 
         const activeEl = document.activeElement;
         const isInEditBox = activeEl && activeEl.closest && activeEl.closest('.notice-edit-box');
@@ -1395,14 +1500,17 @@
         );
 
         try {
-            const compressed = await compressImageToDataUrl(imageFile);
+            const compressedList = [];
+            for (const file of imageFiles) {
+                compressedList.push(await compressImageToDataUrl(file));
+            }
             if (editingNoticeId !== null && (isInEditBox || !isInComposeArea)) {
                 e.preventDefault();
-                editingNoticeImageData = compressed;
+                editingNoticeImages = [...editingNoticeImages, ...compressedList];
                 renderClubNotices();
             } else if (isInComposeArea || document.getElementById('notice-tab')?.classList.contains('active')) {
                 e.preventDefault();
-                setDraftNoticeImage(compressed);
+                addDraftNoticeImages(compressedList);
             }
         } catch (err) {
             alert('붙여넣기 이미지 처리 중 오류: ' + err.message);
@@ -1414,6 +1522,7 @@
             const category = document.getElementById('noticeCategory').value;
             const title = document.getElementById('noticeTitle').value.trim().slice(0, 80);
             const body = document.getElementById('noticeBody').value.trim().slice(0, 1000);
+            const isPinned = document.getElementById('pinNoticeChk')?.checked || false;
             const sendPush = document.getElementById('sendNoticePushChk').checked;
 
             if (!title || !body) return alert('제목과 내용을 모두 입력해주세요.');
@@ -1421,12 +1530,15 @@
             const today = new Date();
             const createdAt = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')} ${String(today.getHours()).padStart(2, '0')}:${String(today.getMinutes()).padStart(2, '0')}`;
 
+            const imagesCopy = [...draftNoticeImages];
             const newItem = {
                 id: Date.now(),
                 category,
                 title,
                 body,
-                imageData: draftNoticeImageData || '',
+                isPinned,
+                images: imagesCopy,
+                imageData: imagesCopy[0] || '',
                 author: currentUser.name,
                 createdAt
             };
@@ -1436,7 +1548,8 @@
 
             document.getElementById('noticeTitle').value = '';
             document.getElementById('noticeBody').value = '';
-            clearNoticeDraftImage();
+            if (document.getElementById('pinNoticeChk')) document.getElementById('pinNoticeChk').checked = false;
+            clearNoticeDraftImages();
 
             if (sendPush) {
                 await triggerGasPushNotification({
@@ -1449,24 +1562,29 @@
         });
     }
 
+    function togglePinClubNotice(id) {
+        checkAdminAndExecute(async () => {
+            const nextList = clubNotices.map(n => {
+                if (n.id !== id) return n;
+                return { ...n, isPinned: !n.isPinned };
+            });
+            await db.ref('bowling_notices').set(nextList);
+        });
+    }
+
     function startEditClubNotice(id) {
         checkAdminAndExecute(() => {
             const target = clubNotices.find(n => n.id === id);
             if (!target) return;
             editingNoticeId = id;
-            editingNoticeImageData = target.imageData || '';
+            editingNoticeImages = [...normalizeNoticeImages(target)];
             renderClubNotices();
         });
     }
 
     function cancelEditClubNotice() {
         editingNoticeId = null;
-        editingNoticeImageData = '';
-        renderClubNotices();
-    }
-
-    function removeEditingNoticeImage() {
-        editingNoticeImageData = '';
+        editingNoticeImages = [];
         renderClubNotices();
     }
 
@@ -1475,10 +1593,12 @@
             const category = document.getElementById(`editNoticeCat_${id}`)?.value || '공지사항';
             const title = (document.getElementById(`editNoticeTitle_${id}`)?.value || '').trim().slice(0, 80);
             const body = (document.getElementById(`editNoticeBody_${id}`)?.value || '').trim().slice(0, 1000);
+            const isPinned = document.getElementById(`editNoticePin_${id}`)?.checked || false;
             const sendPush = document.getElementById(`editNoticePush_${id}`)?.checked || false;
 
             if (!title || !body) return alert('제목과 내용을 모두 입력해주세요.');
 
+            const imagesCopy = [...editingNoticeImages];
             const nextList = clubNotices.map(n => {
                 if (n.id !== id) return n;
                 return {
@@ -1486,14 +1606,16 @@
                     category,
                     title,
                     body,
-                    imageData: editingNoticeImageData || '',
+                    isPinned,
+                    images: imagesCopy,
+                    imageData: imagesCopy[0] || '',
                     updatedAt: new Date().toLocaleString()
                 };
             });
 
             await db.ref('bowling_notices').set(nextList);
             editingNoticeId = null;
-            editingNoticeImageData = '';
+            editingNoticeImages = [];
             renderClubNotices();
 
             if (sendPush) {
@@ -1512,7 +1634,7 @@
             if (!confirm('이 공지/일정을 삭제하시겠습니까?')) return;
             if (editingNoticeId === id) {
                 editingNoticeId = null;
-                editingNoticeImageData = '';
+                editingNoticeImages = [];
             }
             const nextList = clubNotices.filter(n => n.id !== id);
             db.ref('bowling_notices').set(nextList);
@@ -1536,9 +1658,12 @@
         }
         container.innerHTML = clubNotices.map(n => {
             const isEditing = isAdmin && (editingNoticeId === n.id);
+            const pinClass = n.isPinned ? 'pinned' : '';
+            const noticeImgs = normalizeNoticeImages(n);
+
             if (isEditing) {
                 return `
-                    <div class="notice-feed-item">
+                    <div class="notice-feed-item ${pinClass}">
                         <div class="notice-edit-box">
                             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                                 <select id="editNoticeCat_${n.id}" style="width: auto; min-width: 110px; font-size: 12px;">
@@ -1549,15 +1674,29 @@
                             </div>
                             <textarea id="editNoticeBody_${n.id}" rows="3" style="font-size: 13px;">${escapeHtml(n.body)}</textarea>
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; background: white; padding: 6px 8px; border-radius: 6px; border: 1px dashed #93c5fd;">
-                                <span>🖼️ 사진 교체/붙여넣기(Ctrl+V):</span>
-                                <input type="file" accept="image/*" style="width: auto; max-width: 190px; font-size: 11px; padding: 3px;" onchange="handleEditNoticeImageFile(this)">
-                                ${editingNoticeImageData ? `<button type="button" class="danger" onclick="removeEditingNoticeImage()" style="padding: 3px 7px; font-size: 11px;">사진 삭제</button>` : ''}
+                                <span>🖼️ 사진 추가/붙여넣기(Ctrl+V):</span>
+                                <input type="file" accept="image/*" multiple style="width: auto; max-width: 190px; font-size: 11px; padding: 3px;" onchange="handleEditNoticeImageFiles(this)">
+                                ${editingNoticeImages.length > 0 ? `<button type="button" class="danger" onclick="clearEditingNoticeImages()" style="padding: 3px 7px; font-size: 11px;">전체 사진 삭제</button>` : ''}
                             </div>
-                            ${editingNoticeImageData ? `<img src="${editingNoticeImageData}" alt="수정 미리보기" class="notice-feed-img">` : ''}
+                            ${editingNoticeImages.length > 0 ? `
+                                <div class="notice-img-grid">
+                                    ${editingNoticeImages.map((src, idx) => `
+                                        <div class="notice-img-card">
+                                            <button type="button" class="notice-img-remove-btn" onclick="removeEditingNoticeImageAt(${idx})" title="삭제">✕</button>
+                                            <img src="${src}" alt="수정 미리보기 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                                <label style="font-size: 12px; color: #1e40af; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                                    <input type="checkbox" id="editNoticePush_${n.id}" style="width: 14px; height: 14px;"> 수정 내용 전체 푸시 발송
-                                </label>
+                                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                    <label style="font-size: 12px; color: #0f172a; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                        <input type="checkbox" id="editNoticePin_${n.id}" ${n.isPinned ? 'checked' : ''} style="width: 14px; height: 14px;"> 📌 상단 고정
+                                    </label>
+                                    <label style="font-size: 12px; color: #1e40af; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                        <input type="checkbox" id="editNoticePush_${n.id}" style="width: 14px; height: 14px;"> 수정 내용 전체 푸시 발송
+                                    </label>
+                                </div>
                                 <div style="display: flex; gap: 6px;">
                                     <button type="button" class="success" onclick="saveEditedClubNotice(${n.id})" style="padding: 5px 10px; font-size: 12px;">💾 저장</button>
                                     <button type="button" class="secondary" onclick="cancelEditClubNotice()" style="padding: 5px 10px; font-size: 12px;">취소</button>
@@ -1569,20 +1708,26 @@
             }
 
             return `
-                <div class="notice-feed-item">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
-                        <div>
+                <div class="notice-feed-item ${pinClass}">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                            ${n.isPinned ? '<span class="pin-badge">📌 고정</span>' : ''}
                             <span class="auto-badge">${escapeHtml(n.category)}</span>
-                            <strong style="font-size: 14px; margin-left: 4px;">${escapeHtml(n.title)}</strong>
+                            <strong style="font-size: 14px; margin-left: 2px;">${escapeHtml(n.title)}</strong>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 6px;">
+                        <div style="display: flex; align-items: center; gap: 5px;">
                             <span style="font-size: 11px; color: #64748b;">${escapeHtml(n.createdAt)}</span>
+                            ${isAdmin ? `<button type="button" class="${n.isPinned ? 'secondary' : 'warning'}" onclick="togglePinClubNotice(${n.id})" style="padding: 3px 6px; font-size: 11px;">${n.isPinned ? '고정해제' : '상단고정'}</button>` : ''}
                             ${isAdmin ? `<button type="button" class="warning" onclick="startEditClubNotice(${n.id})" style="padding: 3px 6px; font-size: 11px;">수정</button>` : ''}
                             ${isAdmin ? `<button type="button" class="delete-btn" onclick="deleteClubNotice(${n.id})">삭제</button>` : ''}
                         </div>
                     </div>
                     <div style="white-space: pre-line; color: #334155; line-height: 1.45;">${escapeHtml(n.body)}</div>
-                    ${n.imageData ? `<img src="${n.imageData}" alt="공지 첨부 이미지" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">` : ''}
+                    ${noticeImgs.length > 0 ? `
+                        <div class="notice-img-grid">
+                            ${noticeImgs.map((src, idx) => `<img src="${src}" alt="공지 첨부 이미지 ${idx + 1}" class="notice-feed-img" onclick="openNoticeImagePopup(this.src)">`).join('')}
+                        </div>
+                    ` : ''}
                 </div>
             `;
         }).join('');
