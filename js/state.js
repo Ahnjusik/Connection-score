@@ -310,16 +310,20 @@ function updatePushButtonUI() {
 
 function checkExistingPushTokenStatus(uid) {
     if (!uid) return;
-    db.ref(`bowling_fcmTokens/${uid}`).once('value').then((snap) => {
+    db.ref(`bowling_fcmTokens/${uid}`).once('value').then(async (snap) => {
+        if (!currentUser || currentUser.uid !== uid || !isApprovedMember) return;
         const val = snap.val();
-        if (snap.exists() && val && val.token && val.enabled !== false && notifPermission() === 'granted') {
-            pushEnabledState = true;
-            initForegroundPushListener();
-        } else {
-            pushEnabledState = false;
-        }
+        pushEnabledState = !!(val && val.token && val.enabled !== false && notifPermission() === 'granted');
         updatePushButtonUI();
-    }).catch(() => { pushEnabledState = false; updatePushButtonUI(); });
+        if (pushEnabledState) { initForegroundPushListener(); return; }
+        if (val && val.enabled === false) return;
+        if (notifPermission() === 'granted') {
+            await togglePushNotifications();
+        } else if (notifPermission() === 'default') {
+            const btn = document.getElementById('pushEnableBtn');
+            if (btn) btn.innerText = '🔔 알림 허용하기';
+        }
+    }).catch(err => console.warn('Push initialization failed:', err));
 }
 
 async function togglePushNotifications() {
