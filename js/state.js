@@ -336,7 +336,7 @@ async function togglePushNotifications() {
                 const currentToken = await messaging.getToken(tokenOptions).catch(() => null);
                 if (currentToken) await messaging.deleteToken(currentToken).catch(() => {});
             }
-            await db.ref(`bowling_fcmTokens/${currentUser.uid}`).remove();
+            await db.ref(`bowling_fcmTokens/${currentUser.uid}`).set({ enabled: false, updatedAt: Date.now() });
             pushEnabledState = false;
             updatePushButtonUI();
             alert('푸시 알림이 해제되었습니다.');
