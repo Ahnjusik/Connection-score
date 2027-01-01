@@ -336,7 +336,8 @@ async function togglePushNotifications() {
                 const messaging = firebase.messaging();
                 const swReg = await navigator.serviceWorker.ready;
                 const tokenOptions = { serviceWorkerRegistration: swReg };
-                if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
+                const publicKey = (await db.ref('bowling_pushConfig/vapidKey').once('value')).val();
+                if (publicKey) tokenOptions.vapidKey = publicKey;
                 const currentToken = await messaging.getToken(tokenOptions).catch(() => null);
                 if (currentToken) await messaging.deleteToken(currentToken).catch(() => {});
             }
@@ -365,7 +366,8 @@ async function togglePushNotifications() {
             const messaging = firebase.messaging();
             const swReg = await navigator.serviceWorker.ready;
             const tokenOptions = { serviceWorkerRegistration: swReg };
-            if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
+            const publicKey = (await db.ref('bowling_pushConfig/vapidKey').once('value')).val();
+                if (publicKey) tokenOptions.vapidKey = publicKey;
 
             const token = await messaging.getToken(tokenOptions);
             if (token) {
@@ -530,7 +532,7 @@ function startMemberListeners() {
     memberListenersStarted = true;
     const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
 
-    db.ref('bowling_pushConfig').on('value', (snapshot) => {
+    if (hasAdminPrivilege(currentUser)) db.ref('bowling_pushConfig').on('value', (snapshot) => {
         pushConfig = Object.assign({ gasUrl: '', vapidKey: '' }, snapshot.val() || {});
     }, warn('pushConfig'));
 
