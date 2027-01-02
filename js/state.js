@@ -591,7 +591,15 @@ function bindUserListeners(user) {
             return;
         }
 
+        const wasApproved = isApprovedMember;
         isApprovedMember = false;
+        if (wasApproved && !isSuperAdmin) {
+            isAdmin = false;
+            pushEnabledState = false;
+            checkAuthAndRender();
+            firebase.auth().signOut().then(() => location.reload()).catch(() => location.reload());
+            return;
+        }
         if (isSuperAdmin) {
             db.ref('bowling_approvedKakaoIds/' + uid).set((user.displayName || '기본 관리자').slice(0, 20));
             return;
@@ -638,11 +646,13 @@ function startAdminListeners() {
 
     db.ref('bowling_approvedKakaoIds').on('value', (snapshot) => {
         approvedUsers = snapshot.val() || {};
+        if (typeof renderMemberAccess === 'function') renderMemberAccess();
     }, warn('approvedKakaoIds'));
 
     if (isSuperAdmin) {
         db.ref('bowling_admins').on('value', (snapshot) => {
             subAdmins = snapshot.val() || {};
+            if (typeof renderMemberAccess === 'function') renderMemberAccess();
         }, warn('admins'));
     }
 }
@@ -716,6 +726,7 @@ function startMemberListeners() {
         const settings = snapshot.val();
         if (settings) {
             publishedTeamSettings = settings;
+            if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
             updatePublishedModeUI();
             syncAdminTeamControlUI(publishedTeamSettings);
             computeAndRenderTeams();
@@ -871,6 +882,7 @@ function updateAuthUI() {
         if (manageSubAdminsBtn) manageSubAdminsBtn.style.display = 'none';
         if (configurePushBtn) configurePushBtn.style.display = 'none';
     }
+    if (typeof renderMemberAccess === 'function') renderMemberAccess();
     renderClubNotices();
 }
 
@@ -889,6 +901,8 @@ function switchTab(tabId, btnElement) {
 /* ================= 이벤트 위임 (인라인 onclick 제거) ================= */
 const CLICK_ACTIONS = {
     'approve': el => approveUser(el.dataset.uid),
+    'revoke-access': el => revokeMemberAccess(el.dataset.uid),
+    'notice-share': el => shareNoticeText(el.dataset.key),
     'reject': el => rejectUser(el.dataset.uid),
     'player-del': el => removePlayer(el.dataset.key),
     'notice-pin': el => togglePinClubNotice(el.dataset.key),

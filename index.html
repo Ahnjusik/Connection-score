@@ -13,7 +13,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="style.css?v=20270102-dashboard">
+    <link rel="stylesheet" href="style.css?v=20270102-ops">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -80,7 +80,7 @@
         </div>
         <div class="home-columns">
             <section class="card home-panel">
-                <div class="home-panel-head"><h3>나의 볼링 기록</h3><button type="button" class="home-link-btn" onclick="switchTab('history-tab', document.getElementById('navStats'))">통계 보기 →</button></div>
+                <div class="home-panel-head"><h3>나의 볼링 기록</h3><button type="button" class="home-link-btn" onclick="openMyIndividualStats()">통계 보기 →</button></div>
                 <div class="home-metrics"><div><span>전체 에버리지</span><strong id="homeAverage">—</strong></div><div><span>최고 점수</span><strong id="homeBest">—</strong></div><div><span>누적 게임</span><strong id="homeGames">—</strong></div></div>
                 <p class="home-muted" id="homeStatsHint">기록을 불러오는 중입니다.</p>
             </section>
@@ -90,7 +90,7 @@
                 <a class="home-somoim" href="https://www.somoim.co.kr/031e6264-03be-11f0-9f13-0a66b6f59c091" target="_blank" rel="noopener noreferrer">소모임에서 참여하기 ↗</a>
             </section>
         </div>
-        <section class="card home-panel"><div class="home-panel-head"><h3>최근 공지</h3><button type="button" class="home-link-btn" onclick="switchTab('notice-tab', document.getElementById('navNotice'))">전체 보기 →</button></div><div id="homeNotices"><p class="home-muted">공지를 불러오는 중입니다.</p></div></section>
+        <section class="card home-panel"><div class="home-panel-head"><h3>최근 공지</h3><button type="button" class="home-link-btn" onclick="switchTab('notice-tab', document.getElementById('navNotice'))">전체 보기 →</button></div><a id="homeKakaoRoom" class="home-kakao" target="_blank" rel="noopener noreferrer" hidden>카카오톡 단톡방 바로가기 ↗</a><div id="homeNotices"><p class="home-muted">공지를 불러오는 중입니다.</p></div></section>
     </section>
 
     <!-- 탭 1: 현재 게임 -->
@@ -109,6 +109,7 @@
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%;">
                     <label><input type="radio" name="teamMode" value="current" checked onchange="toggleTeamMode()"> 당일 점수 기준</label>
                     <label><input type="radio" name="teamMode" value="history" onchange="toggleTeamMode()"> 누적 에버 기준</label>
+                    <label><input type="radio" name="teamMode" value="manual" onchange="toggleTeamMode()"> 직접 편성</label>
 
                     <div id="historyModeUI" style="display: none; align-items: center; gap: 4px; font-size: 12px;">
                         <span>기간:</span>
@@ -116,13 +117,14 @@
                         <span>~</span>
                         <select id="historyEndMonth" onchange="computeAndRenderTeams()" style="padding: 4px; font-size: 12px;"></select>
                     </div>
+                    <div id="manualTeamUI" class="manual-team-ui" style="display:none;"><p class="home-muted">1게임 팀을 직접 지정합니다. 2~4게임은 직전 점수 기준으로 자동 편성됩니다.</p><div id="manualTeamRows"></div><p id="manualTeamSummary" class="home-muted"></p></div>
                     <button class="success" onclick="confirmAndPublishTeams()" style="padding: 6px 10px; font-size: 12px; margin-left: auto;">팀 편성 확정 & 참석자 푸시</button>
                 </div>
             </div>
 
             <div id="teamModeNoticeBox" style="background: #f8fafc; border: 1px solid var(--border-color); padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 12px;">
                 📌 팀 편성 기준: <strong id="publishedModeDisplay" style="color:var(--primary-color);">당일 에버리지 기준</strong><br>
-                <span style="font-size: 11px; color: #64748b;">(2게임부터는 직전 게임 단독 점수를 바탕으로 팀이 재편성됩니다.)</span>
+                <span style="font-size: 11px; color: #64748b;">(2게임부터는 직전 게임 단독 점수를 바탕으로 팀이 재편성됩니다.)</span><p id="teamFairnessNotice" class="home-muted" role="status"></p>
             </div>
 
             <div id="gameTabContainer" style="display: flex; gap: 5px; margin-bottom: 12px;">
@@ -166,6 +168,7 @@
                 <h4 style="margin-top: 0; color: #1e40af; font-size: 14px;">📥 신규 가입 대기 회원</h4>
                 <div id="pendingApprovalList" style="display: flex; flex-direction: column; gap: 6px;"></div>
             </div>
+            <details id="memberAccessSection" class="member-access" style="display:none"><summary>회원 접속 권한 관리 (기본 관리자)</summary><p class="home-muted">승인 권한과 추가 관리자 권한 및 알림 토큰만 제거합니다. 점수 기록과 회원명부는 유지됩니다.</p><div id="memberAccessList"></div></details>
 
             <div style="margin-bottom: 12px;">
                 <label style="font-weight: 600; display: block; margin-bottom: 6px; font-size: 13px;">진행 방식:</label>
@@ -206,7 +209,7 @@
             </div>
 
             <div class="list-header">
-                <span>참석 회원 체크</span>
+                <span>참석 회원 체크 <strong id="selectedPlayerCount" class="selected-count" aria-live="polite">0명</strong></span>
                 <div style="display: flex; gap: 4px; align-items: center;">
                     <button type="button" id="expandListBtn" onclick="toggleExpandPlayerList()" style="padding: 3px 6px; font-size: 11px; background: #0284c7;">펼치기</button>
                     <button type="button" onclick="toggleAll(true)" style="padding: 3px 6px; font-size: 11px; background: #64748b;">전체선택</button>
@@ -214,8 +217,9 @@
                 </div>
             </div>
             <div class="player-list" id="playerListContainer"></div>
+            <label class="match-type-label">경기 유형<select id="matchTypeSelect"><option value="정기전">정기전</option><option value="고정번개">고정번개</option><option value="기타 경기">기타 경기</option></select></label>
             <div class="btn-container" style="margin-top: 15px;">
-                <button onclick="initMatch()" style="flex: 2; padding: 10px;">🚀 정모 시작 (화면 오픈)</button>
+                <button onclick="initMatch()" style="flex: 2; padding: 10px;">🚀 경기 시작 (화면 오픈)</button>
                 <button onclick="resetData()" class="secondary" style="flex: 1; padding: 10px;">초기화</button>
             </div>
         </div>
@@ -361,7 +365,7 @@
                     <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">💡 항목을 클릭하면 정렬됩니다.</div>
                     <div class="club-stats-mobile">
                         <label>정렬<select id="clubStatsMobileSort" onchange="sortClubStatsMobile(this.value)">
-                            <option value="rank:asc">에버 순위</option><option value="name:asc">이름</option><option value="avg:desc">에버 높은 순</option><option value="high:desc">High 높은 순</option><option value="low:asc">Low 낮은 순</option><option value="diff:asc">편차 작은 순</option><option value="games:desc">게임 많은 순</option>
+                            <option value="rank:asc">에버 순위</option><option value="name:asc">이름</option><option value="avg:desc">에버 높은 순</option><option value="high:desc">High 높은 순</option><option value="low:asc">Low 낮은 순</option><option value="diff:asc">편차 작은 순</option><option value="games:desc">게임 많은 순</option><option value="covers:desc">올커버 많은 순</option>
                         </select></label>
                         <div id="clubStatsMobileList"></div>
                     </div>
@@ -376,6 +380,7 @@
                                     <th onclick="sortClubStats('low')">Low</th>
                                     <th onclick="sortClubStats('diff')">편차</th>
                                     <th onclick="sortClubStats('games')">게임</th>
+                                    <th onclick="sortClubStats('covers')">올커버</th>
                                 </tr>
                             </thead>
                             <tbody id="clubStatsTableBody"></tbody>
@@ -496,14 +501,15 @@
     <section id="eventMonthDetails" class="event-month-details" aria-live="polite"></section>
 </dialog>
 
-<script src="js/state.js?v=20270102-dashboard"></script>
-<script src="js/match.js"></script>
-<script src="js/notices.js?v=20270102-calendar"></script>
+<script src="js/state.js?v=20270102-ops"></script>
+<script src="js/match.js?v=20270102-ops"></script>
+<script src="js/notices.js?v=20270102-ops"></script>
 <script src="js/calendar.js?v=20270102-dashboard"></script>
-<script src="js/stats.js?v=20270102-calendar"></script>
+<script src="js/stats.js?v=20270102-ops"></script>
 <script src="js/growth.js?v=20270102-calendar"></script>
 
-<script src="js/dashboard.js?v=20270102-dashboard"></script>
+<script src="js/club-ops.js?v=20270102-ops"></script>
+<script src="js/dashboard.js?v=20270102-ops"></script>
 
 </body>
 </html>

@@ -29,7 +29,7 @@ function renderHomeDashboard() {
     el('homeDate').textContent = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date());
     el('homeMatchStatus').textContent = homeMatchActive === null ? '경기 상태 확인 중' : homeMatchActive ? '● 경기 진행 중' : '● 경기 대기 중';
     el('homeMatchStatus').classList.toggle('is-live', homeMatchActive === true);
-    el('homeMatchTitle').textContent = homeMatchActive ? '지금 진행 중인 경기' : '실시간 경기';
+    el('homeMatchTitle').textContent = homeMatchActive ? '지금 진행 중인 '+(publishedTeamSettings.matchType || '경기') : '실시간 경기';
     el('homeMatchDescription').textContent = homeMatchActive === false ? '다음 정모에서 실시간 점수를 기록하세요.' : '라이브 점수판에서 경기 상황을 확인하세요.';
     const stats = getHomeRecordStats(history, currentUser.name);
     el('homeAverage').textContent = stats.average === null ? '—' : stats.average.toFixed(1);
