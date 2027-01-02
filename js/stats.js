@@ -50,7 +50,7 @@ function approveUser(userId) {
         updates['bowling_approvedKakaoIds/' + userId] = name;
         updates['bowling_pendingApprovals/' + userId] = null;
 
-        if (!players.some(p => String(p.name).trim() === name)) {
+        if (!players.some(p => !p.isDummy && memberNameKey(p.name) === memberNameKey(name))) {
             const newKey = db.ref('bowling_players').push().key;
             updates['bowling_players/' + newKey] = { id: Date.now(), name, score: 150, checked: true, isAuto: false, isDummy: false };
         }
@@ -71,22 +71,15 @@ function rejectUser(userId) {
 
 function openSubAdminModal() {
     if (!isSuperAdmin) return alert('기본 관리자만 추가 관리자를 지정할 수 있습니다.');
-    const uids = Object.keys(approvedUsers || {});
-    if (uids.length === 0) return alert('승인된 회원이 없습니다.');
-
-    document.getElementById('subAdminListContainer').innerHTML = uids.map(uid => {
-        const name = approvedUsers[uid];
-        const isChecked = subAdmins && subAdmins[uid] === true;
-        const isSelf = currentUser && currentUser.uid === uid;
-        return `
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: white; border-radius: 6px; margin-bottom: 5px; border: 1px solid var(--border-color);">
-                <label style="cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%;">
-                    <input type="checkbox" class="sub-admin-chk" data-uid="${escapeHtml(uid)}" ${isChecked || isSelf ? 'checked' : ''} ${isSelf ? 'disabled' : ''} style="width: 16px; height: 16px;">
-                    <strong>${escapeHtml(name)}</strong> ${isSelf ? '<span class="auto-badge">기본 관리자</span>' : ''}
-                </label>
-            </div>
-        `;
-    }).join('');
+    const groups=approvalGroups(approvedUsers);
+    if(!groups.length)return alert('승인된 회원이 없습니다.');
+    document.getElementById('subAdminListContainer').innerHTML=groups.map(([name,uids])=>
+        '<div style="border:1px solid var(--border-color);padding:8px;border-radius:6px;margin-bottom:5px;"><strong>'+escapeHtml(name)+'</strong>'+
+        uids.map((uid,i)=>{
+            const self=currentUser&&currentUser.uid===uid;
+            return '<label style="display:flex;align-items:center;gap:6px;padding:4px 0;"><input type="checkbox" class="sub-admin-chk" style="width:16px;" data-uid="'+escapeHtml(uid)+'" '+(self||subAdmins[uid]===true?'checked':'')+' '+(self?'disabled':'')+'>'+
+                (self?'기본 관리자':uids.length>1?'계정 '+(i+1):'추가 관리자 권한')+'</label>';
+        }).join('')+'</div>').join('');
     document.getElementById('subAdminModal').style.display = 'flex';
 }
 
