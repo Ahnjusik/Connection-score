@@ -70,7 +70,8 @@ function rejectUser(userId) {
 }
 
 function openSubAdminModal() {
-    if (!isSuperAdmin) return alert('기본 관리자만 추가 관리자를 지정할 수 있습니다.');
+    if (!isAdmin || !isApprovedMember || !isSuperAdmin) return alert('기본 관리자만 추가 관리자를 지정할 수 있습니다.');
+    closeAdminMenu();
     const groups=approvalGroups(approvedUsers);
     if(!groups.length)return alert('승인된 회원이 없습니다.');
     document.getElementById('subAdminListContainer').innerHTML=groups.map(([name,uids])=>
@@ -86,7 +87,7 @@ function openSubAdminModal() {
 function closeSubAdminModal() { document.getElementById('subAdminModal').style.display = 'none'; }
 
 function saveSubAdmins() {
-    if (!isSuperAdmin) return;
+    if (!isAdmin || !isApprovedMember || !isSuperAdmin) return;
     let nextAdmins = {};
     document.querySelectorAll('.sub-admin-chk').forEach(chk => {
         const uid = chk.getAttribute('data-uid');
@@ -99,7 +100,8 @@ function saveSubAdmins() {
 }
 
 function openPushConfigModal() {
-    if (!isSuperAdmin) return alert('기본 관리자만 푸시 서버 설정을 변경할 수 있습니다.');
+    if (!isAdmin || !isApprovedMember || !isSuperAdmin) return alert('기본 관리자만 푸시 서버 설정을 변경할 수 있습니다.');
+    closeAdminMenu();
     document.getElementById('gasWebhookUrlInput').value = pushConfig.gasUrl || '';
     document.getElementById('fcmVapidKeyInput').value = pushConfig.vapidKey || '';
     document.getElementById('pushConfigModal').style.display = 'flex';
@@ -108,7 +110,7 @@ function openPushConfigModal() {
 function closePushConfigModal() { document.getElementById('pushConfigModal').style.display = 'none'; }
 
 function savePushConfig() {
-    if (!isSuperAdmin) return;
+    if (!isAdmin || !isApprovedMember || !isSuperAdmin) return;
     const nextCfg = {
         gasUrl: document.getElementById('gasWebhookUrlInput').value.trim(),
         vapidKey: document.getElementById('fcmVapidKeyInput').value.trim()
@@ -832,6 +834,8 @@ function renderClubStatsTable() {
 }
 
 function openMemberFilterModal() {
+    if(!isAdmin || !hasAdminPrivilege(currentUser) || !isApprovedMember)return;
+    closeAdminMenu();
     const set = new Set();
     players.forEach(p => { if (p && p.name) set.add(String(p.name).trim()); });
     history.forEach(h => { if (h && h.records) h.records.forEach(r => { if (r && r.name) set.add(String(r.name).trim()); }); });
