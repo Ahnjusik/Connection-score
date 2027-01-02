@@ -849,6 +849,7 @@ function updateAuthUI() {
     const indicator = document.getElementById('modeIndicator');
     const switchBtn = document.getElementById('authSwitchBtn');
     const adminMenuBtn = document.getElementById('adminMenuBtn');
+    const accountingMenuBtn = document.getElementById('accountingMenuBtn');
     const purgeMemberBtn = document.getElementById('purgeMemberBtn');
     const adminControlCard = document.getElementById('adminControlCard');
     const adminDBControlCard = document.getElementById('adminDBControlCard');
@@ -871,6 +872,7 @@ function updateAuthUI() {
         adminControlCard.style.display = 'block';
         adminDBControlCard.style.display = 'block';
         adminMenuBtn.style.display = 'inline-block';
+        if (accountingMenuBtn) accountingMenuBtn.style.display = 'inline-block';
         purgeMemberBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
         if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'block';
         if (saveRecordContainer) saveRecordContainer.style.display = 'block';
@@ -885,6 +887,7 @@ function updateAuthUI() {
         adminControlCard.style.display = 'none';
         adminDBControlCard.style.display = 'none';
         adminMenuBtn.style.display = 'none';
+        if (accountingMenuBtn) accountingMenuBtn.style.display = 'none';
         purgeMemberBtn.style.display = 'none';
         if(typeof closeManagementModals === 'function')closeManagementModals();
         if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'none';
