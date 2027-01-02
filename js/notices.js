@@ -362,6 +362,7 @@ function renderClubNotices() {
                     </div>
                     <div style="display: flex; align-items: center; gap: 5px;">
                         <span style="font-size: 11px; color: #64748b;">${escapeHtml(n.createdAt)}</span>
+                        <button type="button" class="kakao-share" data-act="notice-share" data-key="${key}" style="padding:3px 6px;font-size:11px;">공유</button>
                         ${isAdmin ? `<button type="button" class="${n.isPinned ? 'secondary' : 'warning'}" data-act="notice-pin" data-key="${key}" style="padding: 3px 6px; font-size: 11px;">${n.isPinned ? '고정해제' : '상단고정'}</button>` : ''}
                         ${isAdmin ? `<button type="button" class="warning" data-act="notice-edit" data-key="${key}" style="padding: 3px 6px; font-size: 11px;">수정</button>` : ''}
                         ${isAdmin ? `<button type="button" class="delete-btn" data-act="notice-delete" data-key="${key}">삭제</button>` : ''}
