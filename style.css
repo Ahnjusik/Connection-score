@@ -470,3 +470,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 [data-theme="dark"] .history-mobile-table td:nth-child(n+3)::before { color:var(--muted); }
 [data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background: #f8fafc"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background:#f8fafc"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background: #eff6ff"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background:#eff6ff"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background: #f1f5f9"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background:#f1f5f9"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background: white"],[data-theme="dark"] #mainContainer :is(div,section,td,th,p,fieldset,span)[style*="background:white"] { background:var(--surface)!important; color:var(--text-color)!important; }
 [data-theme="dark"] #mainContainer :is(span,div,p,small,strong,label)[style*="color: #64748b"],[data-theme="dark"] #mainContainer :is(span,div,p,small,strong,label)[style*="color:#64748b"],[data-theme="dark"] #mainContainer :is(span,div,p,small,strong,label)[style*="color: #475569"],[data-theme="dark"] #mainContainer :is(span,div,p,small,strong,label)[style*="color:#475569"] { color:var(--muted)!important; }
+
+.selected-count { margin-left:6px; color:var(--accent-text); font-size:13px; }
+.match-type-label { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:650; margin:12px 0; }
+.match-type-label select { width:auto; flex:1; max-width:240px; }
+.manual-team-ui { width:100%; padding:8px 0; }
+.manual-team-row,.access-row { display:flex; align-items:center; gap:8px; justify-content:space-between; padding:8px; border-bottom:1px solid var(--border-color); }
+.manual-team-row select { width:100px; font-size:14px; }
+.member-access { margin-bottom:15px; padding:10px; background:var(--surface); border-radius:10px; }
+.member-access summary { cursor:pointer; font-weight:700; font-size:13px; }
+.access-row { background:var(--card-bg); border-radius:7px; margin-top:5px; font-size:12px; }
+.access-row span { color:var(--muted); margin-left:auto; }
+.access-row button { font-size:11px; padding:7px 8px; }
+.home-kakao:not([hidden]) { display:block; text-decoration:none; color:#2a2114; background:#fee500; border-radius:10px; padding:12px; margin:0 0 12px; text-align:center; font-weight:700; font-size:13px; }
+.mobile-stat-metrics {grid-template-columns:repeat(5,minmax(0,1fr));}
