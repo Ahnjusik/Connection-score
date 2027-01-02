@@ -310,39 +310,49 @@ function updatePushButtonUI() {
 
 function checkExistingPushTokenStatus(uid) {
     if (!uid) return;
-    db.ref(`bowling_fcmTokens/${uid}`).once('value').then((snap) => {
+    db.ref(`bowling_fcmTokens/${uid}`).once('value').then(async (snap) => {
+        if (!currentUser || currentUser.uid !== uid || !isApprovedMember) return;
         const val = snap.val();
-        if (snap.exists() && val && val.token && val.enabled !== false && notifPermission() === 'granted') {
-            pushEnabledState = true;
-            initForegroundPushListener();
-        } else {
-            pushEnabledState = false;
-        }
+        pushEnabledState = !!(val && val.token && val.enabled !== false && notifPermission() === 'granted');
         updatePushButtonUI();
-    }).catch(() => { pushEnabledState = false; updatePushButtonUI(); });
+        if (pushEnabledState) { initForegroundPushListener(); return; }
+        if (val && val.enabled === false) return;
+        if (notifPermission() === 'granted') {
+            await togglePushNotifications();
+        } else if (notifPermission() === 'default') {
+            const btn = document.getElementById('pushEnableBtn');
+            if (btn) btn.innerText = '🔔 알림 허용하기';
+        }
+    }).catch(err => console.warn('Push initialization failed:', err));
 }
 
 async function togglePushNotifications() {
     if (!currentUser || !currentUser.uid) return alert('로그인 후 이용해 주세요.');
 
+    if (!isApprovedMember) return alert('회원 승인 후 이용해 주세요.');
     if (pushEnabledState) {
         if (!confirm('푸시 알림을 해제하시겠습니까?\n(다시 받으려면 버튼을 눌러 허용할 수 있습니다.)')) return;
+        const uid = currentUser.uid;
+        const btn = document.getElementById('pushEnableBtn');
+        if (btn) btn.disabled = true;
         try {
-            if (firebase.messaging && firebase.messaging.isSupported()) {
-                const messaging = firebase.messaging();
-                const swReg = await navigator.serviceWorker.ready;
-                const tokenOptions = { serviceWorkerRegistration: swReg };
-                if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
-                const currentToken = await messaging.getToken(tokenOptions).catch(() => null);
-                if (currentToken) await messaging.deleteToken(currentToken).catch(() => {});
-            }
-            await db.ref(`bowling_fcmTokens/${currentUser.uid}`).remove();
+            await db.ref(`bowling_fcmTokens/${uid}`).set({ enabled: false, updatedAt: Date.now() });
+            if (!currentUser || currentUser.uid !== uid) return;
             pushEnabledState = false;
             updatePushButtonUI();
+            try {
+                if (firebase.messaging && firebase.messaging.isSupported()) {
+                    await firebase.messaging().deleteToken();
+                }
+            } catch (err) {
+                console.warn('FCM token cleanup failed:', err);
+            }
             alert('푸시 알림이 해제되었습니다.');
         } catch (err) {
             console.error('푸시 알림 해제 오류:', err);
             alert('알림 해제 중 오류가 발생했습니다: ' + err.message);
+        } finally {
+            if (btn) btn.disabled = false;
         }
         return;
     }
@@ -361,7 +371,8 @@ async function togglePushNotifications() {
             const messaging = firebase.messaging();
             const swReg = await navigator.serviceWorker.ready;
             const tokenOptions = { serviceWorkerRegistration: swReg };
-            if (pushConfig && pushConfig.vapidKey) tokenOptions.vapidKey = pushConfig.vapidKey;
+            const publicKey = (await db.ref('bowling_pushConfig/vapidKey').once('value')).val();
+            if (publicKey) tokenOptions.vapidKey = publicKey;
 
             const token = await messaging.getToken(tokenOptions);
             if (token) {
@@ -505,6 +516,10 @@ function startAdminListeners() {
     adminListenersStarted = true;
     const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
 
+    db.ref('bowling_pushConfig').on('value', (snapshot) => {
+        pushConfig = Object.assign({ gasUrl: '', vapidKey: '' }, snapshot.val() || {});
+    }, warn('pushConfig'));
+
     db.ref('bowling_pendingApprovals').on('value', (snapshot) => {
         pendingApprovals = snapshot.val() || {};
         renderPendingApprovals();
@@ -525,10 +540,6 @@ function startMemberListeners() {
     if (memberListenersStarted) return;
     memberListenersStarted = true;
     const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
-
-    db.ref('bowling_pushConfig').on('value', (snapshot) => {
-        pushConfig = Object.assign({ gasUrl: '', vapidKey: '' }, snapshot.val() || {});
-    }, warn('pushConfig'));
 
     db.ref('bowling_notices').limitToLast(50).on('value', (snapshot) => {
         clubNotices = snapToList(snapshot);
