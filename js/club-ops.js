@@ -1,5 +1,5 @@
 /* Club operations: no new database paths or secrets. */
-const CONNECTION_KAKAO_ROOM_URL = '';
+let clubKakaoRoomUrl = '';
 function koreaMatchDate(date = new Date()) {
     const parts = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short'}).formatToParts(date);
     const field = k => parts.find(p => p.type === k).value;
@@ -83,9 +83,11 @@ function renderManualTeamEditor(mode) {
     if (box.style.display==='none') return;
     const count=Math.max(2,Math.min(20,Number(currentTeamCount)||4));
     const rows=document.getElementById('manualTeamRows');
-    const previous=Object.fromEntries(Array.from(rows.querySelectorAll('select[data-player-id]')).map(e=>[e.dataset.playerId,e.value]));
-    const published=publishedTeamSettings.manualTeams||{};
-    const auto={}; calculateTeamsForGame(1).forEach((t,i)=>t.members.forEach(p=>auto[String(p.id)]=i+1));
+    const game=currentGameTab;
+    const previous=rows.dataset.game===String(game) ? Object.fromEntries(Array.from(rows.querySelectorAll('select[data-player-id]')).map(e=>[e.dataset.playerId,e.value])) : {};
+    rows.dataset.game=String(game);
+    const published=game===1 ? publishedTeamSettings.manualTeams||{} : publishedTeamSettings.manualTeamsByGame?.[game]||{};
+    const auto={}; calculateTeamsForGame(game).forEach((t,i)=>t.members.forEach(p=>auto[String(p.id)]=i+1));
     rows.innerHTML=[...matchResults].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(p=>{
         const id=String(p.id);
         const val=Number(previous[id]||published[id]||auto[id]||1);
@@ -123,8 +125,47 @@ function shareNoticeText(key) {
     shareConnectionText(n.title || '커넥션 공지', '[Connection] '+(n.title||'')+'\n'+(n.body||'')+(n.eventDate?'\n일정: '+n.eventDate+' '+(n.eventTime||''):'')+(n.eventLocation?'\n장소: '+n.eventLocation:''));
 }
 document.getElementById('matchTypeSelect').value=defaultMatchType();
-if (CONNECTION_KAKAO_ROOM_URL) {
-    const room=document.getElementById('homeKakaoRoom');
-    room.href=CONNECTION_KAKAO_ROOM_URL;
-    room.hidden=false;
+function validClubKakaoLink(value) {
+    try { const url=new URL(String(value||'').trim()); return url.protocol==='https:' && url.hostname==='open.kakao.com' && /^\/o\/[A-Za-z0-9]+$/.test(url.pathname) && !url.username && !url.password ? url.origin+url.pathname : ''; }
+    catch (_) { return ''; }
 }
+function renderClubKakaoLink(value) {
+    clubKakaoRoomUrl=validClubKakaoLink(value);
+    const room=document.getElementById('homeKakaoRoom');
+    if (clubKakaoRoomUrl) { room.href=clubKakaoRoomUrl; room.hidden=false; }
+    else { room.removeAttribute('href'); room.hidden=true; }
+    const input=document.getElementById('clubKakaoRoomInput');
+    if (document.activeElement!==input) input.value=clubKakaoRoomUrl;
+}
+function startClubKakaoListener() {
+    db.ref('bowling_notices/_clubLinks').on('value',snap=>renderClubKakaoLink(snap.val()?.kakaoRoom),()=>renderClubKakaoLink(''));
+}
+function saveClubKakaoLink() {
+    checkAdminAndExecute(()=>{
+        const raw=document.getElementById('clubKakaoRoomInput').value.trim();
+        const url=validClubKakaoLink(raw);
+        if (raw&&!url) return alert('올바른 카카오 오픈채팅 링크를 입력해주세요.');
+        db.ref('bowling_notices/_clubLinks').set(url?{kind:'clubLinks',kakaoRoom:url}:null).then(()=>alert('단톡방 링크를 저장했습니다.')).catch(dbErr);
+    });
+}
+function gameTeamMode(settings, game) {
+    if (game === 1) return settings.mode === 'manual' ? 'manual' : 'auto';
+    const mode=settings.gameTeamModes?.[game];
+    return ['manual','keep','auto'].includes(mode)?mode:'auto';
+}
+function gameManualAssignments(settings,game) {
+    return game===1?settings.manualTeams:settings.manualTeamsByGame?.[game];
+}
+function adjustedTeamScores(teams) {
+    const max=Math.max(0,...teams.map(t=>t.members.length));
+    const full=teams.filter(t=>t.members.length===max);
+    const scores=full.flatMap(t=>t.members.map(m=>Number(m.displayGameScore)));
+    const ready=max>0 && scores.length>0 && scores.every(s=>Number.isFinite(s)&&s>0);
+    const dummy=ready?Math.min(...scores):null;
+    const allComplete=teams.every(t=>t.members.length>0&&t.members.every(m=>Number(m.displayGameScore)>0));
+    return teams.map(t=>{
+        const missing=max-t.members.length;
+        return {missing,dummy:missing?dummy:null,adjusted:missing&&dummy===null?null:t.liveSumScore+missing*(dummy||0),complete:allComplete};
+    });
+}
+

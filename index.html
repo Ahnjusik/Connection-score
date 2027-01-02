@@ -13,7 +13,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="style.css?v=20270102-ops">
+    <link rel="stylesheet" href="style.css?v=20270102-ops2">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -78,6 +78,7 @@
             <div><div class="home-live-status" id="homeMatchStatus">경기 상태 확인 중</div><h3 id="homeMatchTitle">실시간 경기</h3><p id="homeMatchDescription">라이브 점수판에서 경기 상황을 확인하세요.</p></div>
             <button type="button" class="home-hero-btn" onclick="switchTab('main-tab', document.getElementById('navMatch'))">경기 입장 <span aria-hidden="true">→</span></button>
         </div>
+        <a id="homeKakaoRoom" class="home-kakao" target="_blank" rel="noopener noreferrer" hidden>카카오톡 단톡방 바로가기 ↗</a>
         <div class="home-columns">
             <section class="card home-panel">
                 <div class="home-panel-head"><h3>나의 볼링 기록</h3><button type="button" class="home-link-btn" onclick="openMyIndividualStats()">통계 보기 →</button></div>
@@ -90,7 +91,7 @@
                 <a class="home-somoim" href="https://www.somoim.co.kr/031e6264-03be-11f0-9f13-0a66b6f59c091" target="_blank" rel="noopener noreferrer">소모임에서 참여하기 ↗</a>
             </section>
         </div>
-        <section class="card home-panel"><div class="home-panel-head"><h3>최근 공지</h3><button type="button" class="home-link-btn" onclick="switchTab('notice-tab', document.getElementById('navNotice'))">전체 보기 →</button></div><a id="homeKakaoRoom" class="home-kakao" target="_blank" rel="noopener noreferrer" hidden>카카오톡 단톡방 바로가기 ↗</a><div id="homeNotices"><p class="home-muted">공지를 불러오는 중입니다.</p></div></section>
+        <section class="card home-panel"><div class="home-panel-head"><h3>최근 공지</h3><button type="button" class="home-link-btn" onclick="switchTab('notice-tab', document.getElementById('navNotice'))">전체 보기 →</button></div><div id="homeNotices"><p class="home-muted">공지를 불러오는 중입니다.</p></div></section>
     </section>
 
     <!-- 탭 1: 현재 게임 -->
@@ -105,11 +106,12 @@
             </div>
 
             <div class="team-mode-bar" id="adminTeamControlPanel" style="display: none; background: #eff6ff; border: 1px solid #bfdbfe;">
-                <div style="font-weight: bold; color: #1e40af; width: 100%;">🛠️ [관리자] 1게임 최초 팀 편성 설정</div>
+                <div id="teamEditorHeading" style="font-weight: bold; color: #1e40af; width: 100%;">🛠️ [관리자] 1게임 팀 편성 설정</div>
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%;">
-                    <label><input type="radio" name="teamMode" value="current" checked onchange="toggleTeamMode()"> 당일 점수 기준</label>
+                    <div id="firstGameModeControls" class="team-edit-controls"><label><input type="radio" name="teamMode" value="current" checked onchange="toggleTeamMode()"> 당일 점수 기준</label>
                     <label><input type="radio" name="teamMode" value="history" onchange="toggleTeamMode()"> 누적 에버 기준</label>
-                    <label><input type="radio" name="teamMode" value="manual" onchange="toggleTeamMode()"> 직접 편성</label>
+                    <label><input type="radio" name="teamMode" value="manual" onchange="toggleTeamMode()"> 직접 편성</label></div>
+                    <label id="laterGameModeControls" style="display:none;">팀 편성 방식<select id="laterGameMode" onchange="toggleTeamMode()"><option value="auto">자동 (직전 게임 점수)</option><option value="manual">직접 편성</option><option value="keep">직전 게임 팀 유지</option></select></label>
 
                     <div id="historyModeUI" style="display: none; align-items: center; gap: 4px; font-size: 12px;">
                         <span>기간:</span>
@@ -117,14 +119,14 @@
                         <span>~</span>
                         <select id="historyEndMonth" onchange="computeAndRenderTeams()" style="padding: 4px; font-size: 12px;"></select>
                     </div>
-                    <div id="manualTeamUI" class="manual-team-ui" style="display:none;"><p class="home-muted">1게임 팀을 직접 지정합니다. 2~4게임은 직전 점수 기준으로 자동 편성됩니다.</p><div id="manualTeamRows"></div><p id="manualTeamSummary" class="home-muted"></p></div>
+                    <div id="manualTeamUI" class="manual-team-ui" style="display:none;"><p class="home-muted">선택한 게임의 팀을 직접 지정하세요. 편성 확정을 누르면 저장됩니다.</p><div id="manualTeamRows"></div><p id="manualTeamSummary" class="home-muted"></p></div>
                     <button class="success" onclick="confirmAndPublishTeams()" style="padding: 6px 10px; font-size: 12px; margin-left: auto;">팀 편성 확정 & 참석자 푸시</button>
                 </div>
             </div>
 
             <div id="teamModeNoticeBox" style="background: #f8fafc; border: 1px solid var(--border-color); padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 12px;">
                 📌 팀 편성 기준: <strong id="publishedModeDisplay" style="color:var(--primary-color);">당일 에버리지 기준</strong><br>
-                <span style="font-size: 11px; color: #64748b;">(2게임부터는 직전 게임 단독 점수를 바탕으로 팀이 재편성됩니다.)</span><p id="teamFairnessNotice" class="home-muted" role="status"></p>
+                <span style="font-size: 11px; color: #64748b;">(게임별로 자동 편성, 직접 편성 또는 직전 팀 유지 가능)</span><p id="teamFairnessNotice" class="home-muted" role="status"></p>
             </div>
 
             <div id="gameTabContainer" style="display: flex; gap: 5px; margin-bottom: 12px;">
@@ -169,6 +171,7 @@
                 <div id="pendingApprovalList" style="display: flex; flex-direction: column; gap: 6px;"></div>
             </div>
             <details id="memberAccessSection" class="member-access" style="display:none"><summary>회원 접속 권한 관리 (기본 관리자)</summary><p class="home-muted">승인 권한과 추가 관리자 권한 및 알림 토큰만 제거합니다. 점수 기록과 회원명부는 유지됩니다.</p><div id="memberAccessList"></div></details>
+            <details class="member-access"><summary>카카오톡 단톡방 링크 설정</summary><p class="home-muted">승인된 회원에게만 표시됩니다.</p><input type="url" id="clubKakaoRoomInput" placeholder="https://open.kakao.com/o/..." autocomplete="off"><button type="button" onclick="saveClubKakaoLink()">저장</button></details>
 
             <div style="margin-bottom: 12px;">
                 <label style="font-weight: 600; display: block; margin-bottom: 6px; font-size: 13px;">진행 방식:</label>
@@ -501,15 +504,15 @@
     <section id="eventMonthDetails" class="event-month-details" aria-live="polite"></section>
 </dialog>
 
-<script src="js/state.js?v=20270102-ops"></script>
-<script src="js/match.js?v=20270102-ops"></script>
-<script src="js/notices.js?v=20270102-ops"></script>
+<script src="js/state.js?v=20270102-ops2"></script>
+<script src="js/match.js?v=20270102-ops2"></script>
+<script src="js/notices.js?v=20270102-ops2"></script>
 <script src="js/calendar.js?v=20270102-dashboard"></script>
-<script src="js/stats.js?v=20270102-ops"></script>
+<script src="js/stats.js?v=20270102-ops2"></script>
 <script src="js/growth.js?v=20270102-calendar"></script>
 
-<script src="js/club-ops.js?v=20270102-ops"></script>
-<script src="js/dashboard.js?v=20270102-ops"></script>
+<script src="js/club-ops.js?v=20270102-ops2"></script>
+<script src="js/dashboard.js?v=20270102-ops2"></script>
 
 </body>
 </html>
