@@ -70,6 +70,7 @@ function applyCustomTeamCount(rawVal) {
 
 function changeTeamCount(val) {
     if (!val) return;
+    if (publishedTeamSettings.mode === 'manual' && document.getElementById('resultCard').style.display === 'block' && String(val) !== currentTeamCount) return alert('직접 편성 중에는 먼저 자동 편성을 확정한 뒤 팀 수를 변경해주세요.');
     checkAdminAndExecute(() => {
         currentTeamCount = String(val);
         updateTeamCountUI(currentTeamCount);
@@ -207,12 +208,9 @@ function removePlayer(key) {
     if (!player) return;
 
     checkAdminAndExecute(() => {
-        if (confirm(`'${player.name}'님을 명부에서 삭제하시겠습니까?`)) {
-            const updates = { ['bowling_players/' + key]: null };
-            for (const [userId, approvedName] of Object.entries(approvedUsers)) {
-                if (approvedName === player.name) updates['bowling_approvedKakaoIds/' + userId] = null;
-            }
-            db.ref().update(updates).catch(dbErr);
+        if (confirm(`'${player.name}'님을 명부에서 삭제하시겠습니까? (접속 권한과 기록은 유지됩니다)`)) {
+            // Roster removal is separate from account revocation.
+            db.ref('bowling_players/' + key).remove().catch(dbErr);
         }
     });
 }
@@ -227,8 +225,10 @@ function toggleExpandPlayerList() {
 
 function renderPlayerList() {
     const container = document.getElementById('playerListContainer');
+    const checked = players.filter(p => p.checked);
+    document.getElementById('selectedPlayerCount').textContent = checked.length + '명 (실회원 ' + checked.filter(p => !p.isDummy).length + '명)';
     if (players.length === 0) return container.innerHTML = `<div class="empty-stats">등록된 회원이 없습니다.</div>`;
-    container.innerHTML = players.map(p => {
+    container.innerHTML = [...players].sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko')).map(p => {
         const key = escapeHtml(p._key);
         return `
         <div class="player-item">
@@ -247,6 +247,7 @@ function renderPlayerList() {
 function toggleTeamMode() {
     const mode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
     document.getElementById('historyModeUI').style.display = mode === 'history' ? 'flex' : 'none';
+    if (typeof renderManualTeamEditor === 'function') renderManualTeamEditor(mode);
 }
 
 function initMatch() {
@@ -255,8 +256,11 @@ function initMatch() {
         if (activePlayers.length < 1) return alert('최소 1명 이상 체크해주세요.');
 
         const selectedMode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
+        const teamCount = parseInt(currentTeamCount,10);
+        if (currentTeamCount !== 'solo' && activePlayers.length < teamCount) return alert('팀 수보다 참석 인원이 적습니다. 팀 수를 줄이거나 개인전을 선택해주세요.');
         const initialSettings = {
-            mode: selectedMode,
+            mode: selectedMode === 'manual' ? 'current' : selectedMode,
+            matchType: document.getElementById('matchTypeSelect').value,
             startMonth: document.getElementById('historyStartMonth')?.value || 'all',
             endMonth: document.getElementById('historyEndMonth')?.value || 'all'
         };
@@ -266,7 +270,7 @@ function initMatch() {
             bowling_publishedTeamSettings: initialSettings,
             bowling_liveScores: null,
             bowling_matchActive: true
-        }).then(() => alert('정모가 시작되었습니다!')).catch(dbErr);
+        }).then(() => alert('경기가 시작되었습니다!')).catch(dbErr);
     });
 }
 
@@ -285,7 +289,13 @@ function confirmAndPublishTeams() {
         const endMonth = document.getElementById('historyEndMonth').value;
 
         try {
-            await db.ref('bowling_publishedTeamSettings').set({ mode, startMonth, endMonth });
+            const next = { mode, startMonth, endMonth, matchType: publishedTeamSettings.matchType || defaultMatchType() };
+            if (mode === 'manual') {
+                const assignment = readManualAssignments();
+                if (!assignment) return;
+                next.manualTeams = assignment;
+            }
+            await db.ref('bowling_publishedTeamSettings').set(next);
         } catch (err) { return dbErr(err); }
 
         const attendeeNames = matchResults.map(p => String(p.name).trim()).filter(Boolean);
@@ -303,7 +313,7 @@ function confirmAndPublishTeams() {
 }
 
 function updatePublishedModeUI() {
-    const text = publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
+    const text = publishedTeamSettings.mode === 'manual' ? '1게임 직접 편성' : publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
     document.getElementById('publishedModeDisplay').innerText = text;
 }
 
@@ -352,6 +362,7 @@ function calculateTeamsForGame(gameNum) {
 
     const teams = Array.from({ length: teamCount }, () => ({ memberIds: new Set(), members: [], totalScore: 0, liveSumScore: 0 }));
 
+    const manual = gameNum === 1 && mode === 'manual' && validManualAssignments(publishedTeamSettings.manualTeams, evalPlayers, teamCount);
     evalPlayers.forEach((player) => {
         const minLen = Math.min(...teams.map(t => t.members.length));
         let best = null;
@@ -359,7 +370,7 @@ function calculateTeamsForGame(gameNum) {
             if (t.members.length !== minLen) return;
             if (best === null || t.totalScore < best.totalScore) best = t;
         });
-        const team = best || teams[0];
+        const team = manual ? teams[Number(publishedTeamSettings.manualTeams[String(player.id)]) - 1] : best || teams[0];
 
         const pLive = liveScores[player.id] || {};
         const dispScore = parseFloat(pLive[`g${gameNum}`]) || 0;
@@ -395,10 +406,16 @@ function computeAndRenderTeams() {
     for (let g = 1; g <= 4; g++) document.getElementById(`thG${g}`).innerText = `${g}게임 (올커버/팀)`;
 
     const currentTeams = calculateTeamsForGame(currentGameTab);
+    const sizes = currentTeams.map(t=>t.members.length);
+    const fairness = document.getElementById('teamFairnessNotice');
+    fairness.textContent = Math.max(...sizes) !== Math.min(...sizes) ? '팀 인원이 달라 총점 비교 시 차이가 발생할 수 있습니다. 경기 평균도 확인하세요.' : '';
+    if (publishedTeamSettings.mode === 'manual' && !validManualAssignments(publishedTeamSettings.manualTeams, matchResults, currentTeams.length)) fairness.textContent = '직접 편성 정보가 맞지 않아 자동 편성으로 표시됩니다. 관리자가 팀 편성을 다시 확정해주세요.';
     const uniqueLiveScores = [...new Set(currentTeams.map(t => t.liveSumScore))].sort((a, b) => b - a);
 
     document.getElementById('teamsContainer').innerHTML = currentTeams.map((team, idx) => {
         const avg = team.members.length > 0 ? (team.totalScore / team.members.length).toFixed(1) : 0;
+        const completed = team.members.filter(m => m.displayGameScore > 0).length;
+        const liveAvg = completed ? (team.liveSumScore / completed).toFixed(1) : '—';
         let rankClass = '';
         if (team.liveSumScore > 0) {
             if (team.liveSumScore === uniqueLiveScores[0]) rankClass = 'rank-1';
@@ -409,7 +426,7 @@ function computeAndRenderTeams() {
         return `
             <div class="team-box ${rankClass}">
                 <h3>팀 ${idx + 1} <span style="font-size:12px;">(${currentGameTab}G 합산: ${team.liveSumScore})</span></h3>
-                <div class="team-stats">기준점수 합계: ${team.totalScore.toFixed(1)} | 평균: ${avg}</div>
+                <div class="team-stats">기준점수 합계: ${team.totalScore.toFixed(1)} | 평균: ${avg}<br>경기 평균: ${liveAvg} · 입력 ${completed}/${team.members.length}명</div>
                 <div>${team.members.map(m => `
                     <div class="team-member">
                         <span>${escapeHtml(m.name)}</span>
@@ -464,6 +481,7 @@ function renderScoreTable(activePlayers) {
         </tr>`;
     }).join('');
     updateScoreTableInputsFromLive(activePlayers);
+    if (typeof renderManualTeamEditor === 'function') renderManualTeamEditor(document.querySelector('input[name="teamMode"]:checked')?.value);
 }
 
 function queueLiveWrite(pid, field, value) {
@@ -534,8 +552,8 @@ function saveMatchRecord() {
             return alert('점수는 0~300 사이의 값만 입력할 수 있습니다. 빨간색 입력칸을 확인해주세요.');
         }
 
-        const today = new Date();
-        const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')} (${['일','월','화','수','목','금','토'][today.getDay()]})`;
+        const dateStr = koreaMatchDate();
+        const matchType = publishedTeamSettings.matchType || defaultMatchType();
         const dayPart = dateStr.split(' ')[0];
 
         const q = (sel) => document.querySelector(sel);
@@ -543,7 +561,7 @@ function saveMatchRecord() {
             const gv = (g) => parseFloat(q(`input.score-input[data-id="${p.id}"][data-game="${g}"]`).value) || 0;
             const cv = (g) => q(`input.cover-checkbox[data-id="${p.id}"][data-game="${g}"]`).checked;
             const g1 = gv(1), g2 = gv(2), g3 = gv(3), g4 = gv(4);
-            const c1 = cv(1), c2 = cv(2), c3 = cv(3), c4 = cv(4);
+            const c1 = g1 > 0 && cv(1), c2 = g2 > 0 && cv(2), c3 = g3 > 0 && cv(3), c4 = g4 > 0 && cv(4);
 
             const stats = getAccurateRecordStats({ g1, g2, g3, g4 });
             const coverCount = (c1 ? 1 : 0) + (c2 ? 1 : 0) + (c3 ? 1 : 0) + (c4 ? 1 : 0);
@@ -564,10 +582,10 @@ function saveMatchRecord() {
                 if (idx !== -1) combined[idx] = nr; else combined.push(nr);
             });
             combined.sort((a, b) => b.total - a.total);
-            savePromise = db.ref(`bowling_history/${existing._key}/records`).set(combined);
+            savePromise = db.ref(`bowling_history/${existing._key}`).update({ records: combined, matchType: existing.matchType || matchType });
         } else {
             const newRef = db.ref('bowling_history').push();
-            savePromise = newRef.set({ id: Date.now(), date: dateStr, records });
+            savePromise = newRef.set({ id: Date.now(), date: dateStr, matchType, records });
         }
 
         savePromise
@@ -594,9 +612,5 @@ function shareMatchToKakao() {
         summaryText += "개인전 모드로 진행 중입니다.\n";
     }
 
-    if (navigator.share) {
-        navigator.share({ title: '정모 현황', text: summaryText.trim() }).catch(() => {});
-    } else {
-        navigator.clipboard.writeText(summaryText.trim()).then(() => alert("복사되었습니다!"));
-    }
+    shareConnectionText('경기 현황', summaryText.trim());
 }
