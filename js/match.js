@@ -29,7 +29,7 @@ function syncAdminTeamControlUI(settings) {
     if (!settings) return;
     const radio = document.querySelector(`input[name="teamMode"][value="${settings.mode || 'current'}"]`);
     if (radio) radio.checked = true;
-    toggleTeamMode();
+    syncTeamGameEditor();
     const hs = document.getElementById('historyStartMonth');
     const he = document.getElementById('historyEndMonth');
     if (hs && settings.startMonth && Array.from(hs.options).some(o => o.value === settings.startMonth)) {
@@ -70,7 +70,7 @@ function applyCustomTeamCount(rawVal) {
 
 function changeTeamCount(val) {
     if (!val) return;
-    if (publishedTeamSettings.mode === 'manual' && document.getElementById('resultCard').style.display === 'block' && String(val) !== currentTeamCount) return alert('직접 편성 중에는 먼저 자동 편성을 확정한 뒤 팀 수를 변경해주세요.');
+    if ([1,2,3,4].some(g=>gameTeamMode(publishedTeamSettings,g)!=='auto') && document.getElementById('resultCard').style.display === 'block' && String(val) !== currentTeamCount) return alert('직접 편성 또는 팀 유지 설정 중에는 먼저 해당 게임을 자동 편성으로 변경해주세요.');
     checkAdminAndExecute(() => {
         currentTeamCount = String(val);
         updateTeamCountUI(currentTeamCount);
@@ -244,10 +244,18 @@ function renderPlayerList() {
     }).join('');
 }
 
+function syncTeamGameEditor() {
+    const first=currentGameTab===1;
+    document.getElementById('teamEditorHeading').textContent='[관리자] '+currentGameTab+'게임 팀 편성 설정';
+    document.getElementById('firstGameModeControls').style.display=first?'flex':'none';
+    document.getElementById('laterGameModeControls').style.display=first?'none':'flex';
+    document.getElementById('laterGameMode').value=gameTeamMode(publishedTeamSettings,currentGameTab);
+    toggleTeamMode();
+}
 function toggleTeamMode() {
-    const mode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
-    document.getElementById('historyModeUI').style.display = mode === 'history' ? 'flex' : 'none';
-    if (typeof renderManualTeamEditor === 'function') renderManualTeamEditor(mode);
+    const mode = currentGameTab===1 ? document.querySelector('input[name="teamMode"]:checked')?.value || 'current' : document.getElementById('laterGameMode').value;
+    document.getElementById('historyModeUI').style.display = currentGameTab===1 && mode === 'history' ? 'flex' : 'none';
+    renderManualTeamEditor(mode);
 }
 
 function initMatch() {
@@ -255,6 +263,7 @@ function initMatch() {
         const activePlayers = players.filter(p => p.checked);
         if (activePlayers.length < 1) return alert('최소 1명 이상 체크해주세요.');
 
+        currentGameTab=1;
         const selectedMode = document.querySelector('input[name="teamMode"]:checked')?.value || 'current';
         const teamCount = parseInt(currentTeamCount,10);
         if (currentTeamCount !== 'solo' && activePlayers.length < teamCount) return alert('팀 수보다 참석 인원이 적습니다. 팀 수를 줄이거나 개인전을 선택해주세요.');
@@ -284,16 +293,26 @@ function cancelMatch() {
 
 function confirmAndPublishTeams() {
     checkAdminAndExecute(async () => {
-        const mode = document.querySelector('input[name="teamMode"]:checked').value;
+        const mode = currentGameTab===1 ? document.querySelector('input[name="teamMode"]:checked').value : document.getElementById('laterGameMode').value;
         const startMonth = document.getElementById('historyStartMonth').value;
         const endMonth = document.getElementById('historyEndMonth').value;
 
         try {
-            const next = { mode, startMonth, endMonth, matchType: publishedTeamSettings.matchType || defaultMatchType() };
-            if (mode === 'manual') {
-                const assignment = readManualAssignments();
-                if (!assignment) return;
-                next.manualTeams = assignment;
+            const game=currentGameTab;
+            const next={...publishedTeamSettings, matchType:publishedTeamSettings.matchType||defaultMatchType()};
+            if (game===1) {
+                Object.assign(next,{mode,startMonth,endMonth});
+                if(mode==='manual'){const assignment=readManualAssignments();if(!assignment)return;next.manualTeams=assignment;}
+                else delete next.manualTeams;
+            } else {
+                next.gameTeamModes={...(next.gameTeamModes||{}),[game]:mode};
+                next.manualTeamsByGame={...(next.manualTeamsByGame||{})};
+                if(mode==='manual'){const assignment=readManualAssignments();if(!assignment)return;next.manualTeamsByGame[game]=assignment;}
+                else if(mode==='keep'){
+                    const assignment={};calculateTeamsForGame(game-1).forEach((t,i)=>t.members.forEach(p=>assignment[String(p.id)]=i+1));
+                    if(!validManualAssignments(assignment,matchResults,Number(currentTeamCount)))return alert('직전 게임의 편성을 확인해주세요.');
+                    next.manualTeamsByGame[game]=assignment;
+                } else delete next.manualTeamsByGame[game];
             }
             await db.ref('bowling_publishedTeamSettings').set(next);
         } catch (err) { return dbErr(err); }
@@ -303,7 +322,7 @@ function confirmAndPublishTeams() {
             targetType: 'attendees',
             attendeeNames: attendeeNames,
             title: `[Connection] ${currentTeamCount}팀 편성 확정 안내`,
-            body: `오늘 정모 팀 편성이 확정되었습니다. 앱에서 본인 팀과 실시간 스코어를 확인하세요!`
+            body: `${currentGameTab}게임 팀 편성이 확정되었습니다. 앱에서 본인 팀과 실시간 스코어를 확인하세요!`
         });
 
         alert(result === 'ok' || result === 'unknown'
@@ -313,7 +332,8 @@ function confirmAndPublishTeams() {
 }
 
 function updatePublishedModeUI() {
-    const text = publishedTeamSettings.mode === 'manual' ? '1게임 직접 편성' : publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
+    const mode=gameTeamMode(publishedTeamSettings,currentGameTab);
+    const text = mode==='manual' ? currentGameTab+'게임 직접 편성' : mode==='keep' ? '직전 게임 팀 유지' : currentGameTab>1 ? '직전 게임 점수 자동 편성' : publishedTeamSettings.mode === 'current' ? '당일 에버리지 기준' : `누적 에버리지 (${publishedTeamSettings.startMonth} ~ ${publishedTeamSettings.endMonth})`;
     document.getElementById('publishedModeDisplay').innerText = text;
 }
 
@@ -323,6 +343,8 @@ function switchGameTab(gameNum) {
         const btn = document.getElementById(`gTab${i}`);
         if (btn) btn.style.background = (i === gameNum) ? 'var(--primary-color)' : '#64748b';
     }
+    syncTeamGameEditor();
+    updatePublishedModeUI();
     computeAndRenderTeams();
 }
 
@@ -362,7 +384,12 @@ function calculateTeamsForGame(gameNum) {
 
     const teams = Array.from({ length: teamCount }, () => ({ memberIds: new Set(), members: [], totalScore: 0, liveSumScore: 0 }));
 
-    const manual = gameNum === 1 && mode === 'manual' && validManualAssignments(publishedTeamSettings.manualTeams, evalPlayers, teamCount);
+    const gameMode=gameTeamMode(publishedTeamSettings,gameNum);
+    let specified=gameManualAssignments(publishedTeamSettings,gameNum);
+    if(gameMode==='keep' && gameNum>1 && !validManualAssignments(specified,evalPlayers,teamCount)) {
+        specified={}; calculateTeamsForGame(gameNum-1).forEach((t,i)=>t.members.forEach(p=>specified[String(p.id)]=i+1));
+    }
+    const manual=gameMode!=='auto' && validManualAssignments(specified,evalPlayers,teamCount);
     evalPlayers.forEach((player) => {
         const minLen = Math.min(...teams.map(t => t.members.length));
         let best = null;
@@ -370,7 +397,7 @@ function calculateTeamsForGame(gameNum) {
             if (t.members.length !== minLen) return;
             if (best === null || t.totalScore < best.totalScore) best = t;
         });
-        const team = manual ? teams[Number(publishedTeamSettings.manualTeams[String(player.id)]) - 1] : best || teams[0];
+        const team = manual ? teams[Number(specified[String(player.id)]) - 1] : best || teams[0];
 
         const pLive = liveScores[player.id] || {};
         const dispScore = parseFloat(pLive[`g${gameNum}`]) || 0;
@@ -406,27 +433,30 @@ function computeAndRenderTeams() {
     for (let g = 1; g <= 4; g++) document.getElementById(`thG${g}`).innerText = `${g}게임 (올커버/팀)`;
 
     const currentTeams = calculateTeamsForGame(currentGameTab);
-    const sizes = currentTeams.map(t=>t.members.length);
-    const fairness = document.getElementById('teamFairnessNotice');
-    fairness.textContent = Math.max(...sizes) !== Math.min(...sizes) ? '팀 인원이 달라 총점 비교 시 차이가 발생할 수 있습니다. 경기 평균도 확인하세요.' : '';
-    if (publishedTeamSettings.mode === 'manual' && !validManualAssignments(publishedTeamSettings.manualTeams, matchResults, currentTeams.length)) fairness.textContent = '직접 편성 정보가 맞지 않아 자동 편성으로 표시됩니다. 관리자가 팀 편성을 다시 확정해주세요.';
-    const uniqueLiveScores = [...new Set(currentTeams.map(t => t.liveSumScore))].sort((a, b) => b - a);
+    const fairness=document.getElementById('teamFairnessNotice');
+    const adjusted=adjustedTeamScores(currentTeams);
+    const hasMissing=adjusted.some(t=>t.missing>0);
+    const allComplete=adjusted.every(t=>t.complete);
+    fairness.textContent=hasMissing ? '인원이 부족한 팀: 최대 인원 팀들의 최저 실점수 × 부족 인원을 더합니다. 모든 점수가 입력되면 순위가 확정됩니다.' : '';
+    if (gameTeamMode(publishedTeamSettings,currentGameTab)==='manual' && !validManualAssignments(gameManualAssignments(publishedTeamSettings,currentGameTab),matchResults,currentTeams.length)) fairness.textContent='직접 편성 정보가 맞지 않아 자동 편성으로 표시됩니다. 팀 편성을 다시 확정해주세요.';
+    const uniqueLiveScores=allComplete?[...new Set(adjusted.map(t=>t.adjusted))].sort((a,b)=>b-a):[];
 
     document.getElementById('teamsContainer').innerHTML = currentTeams.map((team, idx) => {
         const avg = team.members.length > 0 ? (team.totalScore / team.members.length).toFixed(1) : 0;
         const completed = team.members.filter(m => m.displayGameScore > 0).length;
         const liveAvg = completed ? (team.liveSumScore / completed).toFixed(1) : '—';
         let rankClass = '';
-        if (team.liveSumScore > 0) {
-            if (team.liveSumScore === uniqueLiveScores[0]) rankClass = 'rank-1';
-            else if (team.liveSumScore === uniqueLiveScores[1]) rankClass = 'rank-2';
+        const result=adjusted[idx];
+        if (allComplete && result.adjusted !== null) {
+            if (result.adjusted === uniqueLiveScores[0]) rankClass = 'rank-1';
+            else if (result.adjusted === uniqueLiveScores[1]) rankClass = 'rank-2';
             else rankClass = 'rank-3';
         }
 
         return `
             <div class="team-box ${rankClass}">
-                <h3>팀 ${idx + 1} <span style="font-size:12px;">(${currentGameTab}G 합산: ${team.liveSumScore})</span></h3>
-                <div class="team-stats">기준점수 합계: ${team.totalScore.toFixed(1)} | 평균: ${avg}<br>경기 평균: ${liveAvg} · 입력 ${completed}/${team.members.length}명</div>
+                <h3>팀 ${idx + 1} <span style="font-size:12px;">(${allComplete ? '보정 '+result.adjusted : '실점수 '+team.liveSumScore})</span></h3>
+                <div class="team-stats">기준점수 합계: ${team.totalScore.toFixed(1)} | 평균: ${avg}<br>실합계: ${team.liveSumScore} · 평균: ${liveAvg} · 입력 ${completed}/${team.members.length}명${result.missing ? '<br>더미 '+result.missing+'명 × '+(result.dummy===null?'대기':result.dummy+'점')+' · 보정 합계 '+(result.adjusted===null?'대기':result.adjusted)+'점' : ''}${allComplete ? '<br>보정 순위: '+(uniqueLiveScores.indexOf(result.adjusted)+1)+'위' : ''}</div>
                 <div>${team.members.map(m => `
                     <div class="team-member">
                         <span>${escapeHtml(m.name)}</span>
@@ -481,7 +511,7 @@ function renderScoreTable(activePlayers) {
         </tr>`;
     }).join('');
     updateScoreTableInputsFromLive(activePlayers);
-    if (typeof renderManualTeamEditor === 'function') renderManualTeamEditor(document.querySelector('input[name="teamMode"]:checked')?.value);
+    if (typeof syncTeamGameEditor === 'function') syncTeamGameEditor();
 }
 
 function queueLiveWrite(pid, field, value) {
