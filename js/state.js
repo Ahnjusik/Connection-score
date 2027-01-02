@@ -308,36 +308,156 @@ function updatePushButtonUI() {
     }
 }
 
-function checkExistingPushTokenStatus(uid) {
-    if (!uid) return;
-    db.ref(`bowling_fcmTokens/${uid}`).once('value').then(async (snap) => {
-        if (!currentUser || currentUser.uid !== uid || !isApprovedMember) return;
-        const val = snap.val();
-        pushEnabledState = !!(val && val.token && val.enabled !== false && notifPermission() === 'granted');
+let pushOperationPending = false;
+
+function setPushBusy_(busy) {
+    pushOperationPending = busy;
+    const btn = document.getElementById('pushEnableBtn');
+    if (btn) btn.disabled = busy;
+}
+
+function isCurrentPushMember_(uid) {
+    return !!(currentUser && currentUser.uid === uid && isApprovedMember);
+}
+
+function normalizeVapidKey_(value) {
+    const key = typeof value === 'string' ? value.trim().replace(/=+$/, '') : '';
+    if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error('웹 푸시 공개키(VAPID)가 설정되지 않았거나 잘못되었습니다.');
+    let binary;
+    try { binary = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)); }
+    catch (_) { throw new Error('웹 푸시 공개키(VAPID) 형식이 잘못되었습니다.'); }
+    if (binary.length !== 65 || binary.charCodeAt(0) !== 4) throw new Error('웹 푸시 공개키(VAPID) 형식이 잘못되었습니다.');
+    return key;
+}
+
+function pushSubscriptionKey_(subscription) {
+    const raw = subscription && subscription.options && subscription.options.applicationServerKey;
+    if (!raw) return null;
+    const bytes = new Uint8Array(raw);
+    if (!bytes.length) return null;
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function getPushRegistration_() {
+    let timer;
+    try {
+        return await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('서비스 워커 준비 시간이 초과되었습니다. 새로고침 후 다시 시도해 주세요.')), 12000);
+            })
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function registerPushToken_(uid, explicitEnable) {
+    if (!isCurrentPushMember_(uid) || notifPermission() !== 'granted') return false;
+    if (!firebase.messaging || !firebase.messaging.isSupported()) {
+        throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다.');
+    }
+
+    // Never silently subscribe with the SDK default VAPID key.
+    const publicKey = normalizeVapidKey_(
+        (await db.ref('bowling_pushConfig/vapidKey').once('value')).val()
+    );
+    const swReg = await getPushRegistration_();
+    const messaging = firebase.messaging();
+    const pushManager = swReg.pushManager;
+    const tokenRef = db.ref('bowling_fcmTokens/' + uid);
+    const latest = (await tokenRef.once('value')).val();
+    if (!isCurrentPushMember_(uid) || notifPermission() !== 'granted' ||
+        (!explicitEnable && latest && latest.enabled === false)) return false;
+
+    const subscription = await pushManager.getSubscription();
+    const subscriptionKey = pushSubscriptionKey_(subscription);
+    if (!isCurrentPushMember_(uid)) return false;
+
+    // Only replace a subscription with a confirmed incompatible key.
+    if (subscriptionKey && subscriptionKey !== publicKey) {
+        try { await messaging.deleteToken(); }
+        catch (err) { console.warn('Old FCM token cleanup failed:', err && err.code); }
+
+        const remaining = await pushManager.getSubscription();
+        if (remaining && pushSubscriptionKey_(remaining) !== publicKey) {
+            await remaining.unsubscribe();
+            const afterCleanup = await pushManager.getSubscription();
+            if (afterCleanup && pushSubscriptionKey_(afterCleanup) !== publicKey) {
+                throw new Error('기존 푸시 구독을 해제할 수 없습니다.');
+            }
+        }
+    }
+
+    if (!isCurrentPushMember_(uid) || notifPermission() !== 'granted') return false;
+    const token = await messaging.getToken({
+        serviceWorkerRegistration: swReg,
+        vapidKey: publicKey
+    });
+    if (!token) throw new Error('푸시 토큰을 발급받지 못했습니다.');
+    const activeSubscription = await pushManager.getSubscription();
+    const activeKey = pushSubscriptionKey_(activeSubscription);
+    if (activeKey && activeKey !== publicKey) throw new Error('푸시 인증 정보가 일치하지 않습니다.');
+    if (!isCurrentPushMember_(uid) || notifPermission() !== 'granted') return false;
+
+    // Respect an OFF setting written by another tab/device during automatic repair.
+    const result = await tokenRef.transaction(current => {
+        if (!isCurrentPushMember_(uid) || notifPermission() !== 'granted') return;
+        if (!explicitEnable && current && current.enabled === false) return;
+        if (current && current.enabled === true && current.token === token &&
+            current.name === currentUser.name) return;
+        return { token: token, name: currentUser.name, enabled: true, updatedAt: Date.now() };
+    }, undefined, false);
+
+    if (!isCurrentPushMember_(uid)) return false;
+    const saved = result.snapshot.val();
+    return !!(saved && saved.enabled !== false && saved.token === token && notifPermission() === 'granted');
+}
+
+async function checkExistingPushTokenStatus(uid) {
+    if (!uid || pushOperationPending || !isCurrentPushMember_(uid)) return;
+    setPushBusy_(true);
+    try {
+        const val = (await db.ref('bowling_fcmTokens/' + uid).once('value')).val();
+        if (!isCurrentPushMember_(uid)) return;
+        pushEnabledState = false;
         updatePushButtonUI();
-        if (pushEnabledState) { initForegroundPushListener(); return; }
         if (val && val.enabled === false) return;
         if (notifPermission() === 'granted') {
-            await togglePushNotifications();
+            const enabled = await registerPushToken_(uid, false);
+            if (!isCurrentPushMember_(uid)) return;
+            pushEnabledState = enabled;
+            updatePushButtonUI();
+            if (enabled) initForegroundPushListener();
         } else if (notifPermission() === 'default') {
             const btn = document.getElementById('pushEnableBtn');
             if (btn) btn.innerText = '🔔 알림 허용하기';
         }
-    }).catch(err => console.warn('Push initialization failed:', err));
+    } catch (err) {
+        if (isCurrentPushMember_(uid)) {
+            pushEnabledState = false;
+            updatePushButtonUI();
+            const btn = document.getElementById('pushEnableBtn');
+            if (btn && notifPermission() === 'granted') btn.innerText = '🔔 알림 재연결';
+        }
+        console.warn('Push initialization failed:', err && err.message);
+    } finally {
+        setPushBusy_(false);
+    }
 }
 
 async function togglePushNotifications() {
     if (!currentUser || !currentUser.uid) return alert('로그인 후 이용해 주세요.');
-
     if (!isApprovedMember) return alert('회원 승인 후 이용해 주세요.');
+    if (pushOperationPending) return;
+
+    const uid = currentUser.uid;
     if (pushEnabledState) {
         if (!confirm('푸시 알림을 해제하시겠습니까?\n(다시 받으려면 버튼을 눌러 허용할 수 있습니다.)')) return;
-        const uid = currentUser.uid;
-        const btn = document.getElementById('pushEnableBtn');
-        if (btn) btn.disabled = true;
+        setPushBusy_(true);
         try {
-            await db.ref(`bowling_fcmTokens/${uid}`).set({ enabled: false, updatedAt: Date.now() });
-            if (!currentUser || currentUser.uid !== uid) return;
+            await db.ref('bowling_fcmTokens/' + uid).set({ enabled: false, updatedAt: Date.now() });
+            if (!isCurrentPushMember_(uid)) return;
             pushEnabledState = false;
             updatePushButtonUI();
             try {
@@ -345,54 +465,45 @@ async function togglePushNotifications() {
                     await firebase.messaging().deleteToken();
                 }
             } catch (err) {
-                console.warn('FCM token cleanup failed:', err);
+                console.warn('FCM token cleanup failed:', err && err.code);
             }
             alert('푸시 알림이 해제되었습니다.');
         } catch (err) {
             console.error('푸시 알림 해제 오류:', err);
             alert('알림 해제 중 오류가 발생했습니다: ' + err.message);
         } finally {
-            if (btn) btn.disabled = false;
+            setPushBusy_(false);
         }
         return;
     }
 
     if (!('Notification' in window)) return alert('이 브라우저는 푸시 알림을 지원하지 않습니다.\n(아이폰은 홈 화면에 앱을 추가한 뒤 실행해 주세요.)');
 
+    setPushBusy_(true);
     try {
         const permission = await Notification.requestPermission();
+        if (!isCurrentPushMember_(uid)) return;
         if (permission !== 'granted') {
             pushEnabledState = false;
             updatePushButtonUI();
             return alert('알림 권한이 차단/거부되어 있습니다. 브라우저 주소창 옆 설정에서 알림을 허용해 주세요.');
         }
 
-        if (firebase.messaging && firebase.messaging.isSupported()) {
-            const messaging = firebase.messaging();
-            const swReg = await navigator.serviceWorker.ready;
-            const tokenOptions = { serviceWorkerRegistration: swReg };
-            const publicKey = (await db.ref('bowling_pushConfig/vapidKey').once('value')).val();
-            if (publicKey) tokenOptions.vapidKey = publicKey;
-
-            const token = await messaging.getToken(tokenOptions);
-            if (token) {
-                await db.ref(`bowling_fcmTokens/${currentUser.uid}`).set({
-                    token: token,
-                    name: currentUser.name,
-                    enabled: true,
-                    updatedAt: Date.now()
-                });
-                pushEnabledState = true;
-                initForegroundPushListener();
-                updatePushButtonUI();
-                alert('푸시 알림이 활성화되었습니다!');
-            }
+        const enabled = await registerPushToken_(uid, true);
+        if (!isCurrentPushMember_(uid)) return;
+        pushEnabledState = enabled;
+        updatePushButtonUI();
+        if (enabled) {
+            initForegroundPushListener();
+            alert('푸시 알림이 활성화되었습니다!');
         } else {
-            alert('홈 화면에 앱을 추가(PWA 설치)한 뒤 실행하면 푸시 알림을 받을 수 있습니다.');
+            alert('알림 설정이 변경되었습니다. 다시 확인해 주세요.');
         }
     } catch (err) {
         console.error('FCM 토큰 등록 오류:', err);
         alert('알림 토큰 등록 중 확인이 필요합니다: ' + err.message);
+    } finally {
+        setPushBusy_(false);
     }
 }
 
