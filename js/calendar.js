@@ -120,6 +120,7 @@ function eventListHtml(items, withAdmin) {
 }
 
 function renderEventCalendar() {
+    if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
     const current = koreaCalendarMonth();
     const next = shiftClubMonth(current, 1);
     const upcoming = document.getElementById('upcomingEventGrid');
