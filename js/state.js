@@ -34,6 +34,7 @@ let publishedTeamSettings = { mode: 'current', startMonth: 'all', endMonth: 'all
 let hiddenStatMembers = {};
 let pendingApprovals = {};
 let approvedUsers = {};
+let approvedUsersLoaded = false;
 let subAdmins = {};
 let clubNotices = [];
 let draftNoticeImages = [];
@@ -646,6 +647,7 @@ function startAdminListeners() {
 
     db.ref('bowling_approvedKakaoIds').on('value', (snapshot) => {
         approvedUsers = snapshot.val() || {};
+        approvedUsersLoaded = true;
         if (typeof renderMemberAccess === 'function') renderMemberAccess();
     }, warn('approvedKakaoIds'));
 
@@ -677,6 +679,7 @@ function startMemberListeners() {
 
     db.ref('bowling_players').on('value', (snapshot) => {
         players = snapToList(snapshot);
+        if (typeof renderMemberAccess === 'function') renderMemberAccess();
         fillRangeSelects('targetStartMonthSelect', 'targetEndMonthSelect', { allOption: true, suffix: '월' });
         renderPlayerList();
         updateStatistics();
@@ -747,7 +750,7 @@ function startMemberListeners() {
         if (isActive) {
             db.ref('bowling_activePlayers').once('value', (snap) => {
                 const activeList = snapToList(snap);
-                matchResults = activeList.length > 0 ? activeList : players.filter(p => p.checked);
+                matchResults = activeList.length > 0 ? activeList : uniqueRoster(players).filter(p => p.checked);
                 renderScoreTable(matchResults);
                 fillRangeSelects('historyStartMonth', 'historyEndMonth', { emptyValue: 'all' });
                 syncAdminTeamControlUI(publishedTeamSettings);
