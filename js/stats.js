@@ -340,7 +340,7 @@ function renderHistory(dataToRender = history) {
         return `
         <div class="history-box" id="history_box_${hid}" style="${isEditing ? 'border: 2px solid #2563eb; background: #eff6ff;' : ''}">
             <div style="display: flex; justify-content: space-between; border-bottom: 2px solid var(--primary-color); padding-bottom: 4px; margin-bottom: 8px; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <strong style="font-size: 14px; color: var(--primary-color);">📅 ${escapeHtml(h.date)} ${isEditing ? '<span style="font-size:11px; color:#d97706;">(수정 모드 - 안 친 게임은 0 또는 빈칸)</span>' : ''}</strong>
+                <strong style="font-size: 14px; color: var(--primary-color);">📅 ${escapeHtml(h.date)} · ${escapeHtml(recordMatchType(h))} ${isEditing ? '<span style="font-size:11px; color:#d97706;">(수정 모드 - 안 친 게임은 0 또는 빈칸)</span>' : ''}</strong>
                 <div class="history-btn-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
                     ${actionButtons}
                 </div>
@@ -363,7 +363,7 @@ function renderHistory(dataToRender = history) {
                                 <td><button type="button" class="delete-btn" data-act="hist-row-del" data-hid="${hid}" data-rid="${rid}">삭제</button></td>
                             </tr>`;
                         }
-                        return `<tr><td><strong>${i + 1}위</strong></td><td><strong>${safeName}</strong></td><td>${r.g1 || '-'}</td><td>${r.g2 || '-'}</td><td>${r.g3 || '-'}</td><td>${r.g4 || '-'}</td><td><strong>${stats.total}</strong></td><td>${stats.avg.toFixed(1)}</td></tr>`;
+                        return `<tr><td><strong>${i + 1}위</strong></td><td><strong>${safeName}</strong> ${getRecordCoverCount(r) ? `<span class="cover-badge">올커버 ${getRecordCoverCount(r)}회</span>` : ''}</td><td>${r.g1 || '-'}</td><td>${r.g2 || '-'}</td><td>${r.g3 || '-'}</td><td>${r.g4 || '-'}</td><td><strong>${stats.total}</strong></td><td>${stats.avg.toFixed(1)}</td></tr>`;
                     }).join('')}</tbody>
                 </table>
             </div>
@@ -396,17 +396,13 @@ function shareHistoryRecordToKakao(hid) {
     const recordObj = findHistory(hid);
     if (!recordObj) return;
 
-    let text = `🎳 [Bowling Connection 정모 결과]\n📅 날짜: ${recordObj.date}\n\n`;
+    let text = `🎳 [Bowling Connection 경기 결과]\n📅 날짜: ${recordObj.date}\n\n`;
     recordObj.records.forEach((r, idx) => {
         const stats = getAccurateRecordStats(r);
-        text += `${idx + 1}위 ${r.name} | 1G:${r.g1} 2G:${r.g2} 3G:${r.g3} 4G:${r.g4} | 총점:${stats.total} (에버:${stats.avg.toFixed(1)})\n`;
+        text += `${idx + 1}위 ${r.name} | 1G:${r.g1} 2G:${r.g2} 3G:${r.g3} 4G:${r.g4} | 총점:${stats.total} (에버:${stats.avg.toFixed(1)}, 올커버:${getRecordCoverCount(r)}회)\n`;
     });
 
-    if (navigator.share) {
-        navigator.share({ title: '정모 결과', text: text.trim() }).catch(() => {});
-    } else {
-        navigator.clipboard.writeText(text.trim()).then(() => alert("정모 결과가 복사되었습니다!"));
-    }
+    shareConnectionText('경기 결과', text);
 }
 
 async function shareHistoryRecordAsImage(hid) {
@@ -488,7 +484,7 @@ function exportAllDB() {
     const payload = {
         version: 2,
         exportedAt: new Date().toISOString(),
-        history: history.map(h => ({ id: h.id, date: h.date, records: h.records }))
+        history: history.map(h => ({ id: h.id, date: h.date, matchType: h.matchType || recordMatchType(h), records: h.records }))
     };
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -504,7 +500,7 @@ function sanitizeImportedRecord(r) {
     rec.total = stats.total;
     rec.avg = stats.avg.toFixed(1);
     ['c1', 'c2', 'c3', 'c4'].forEach(k => { rec[k] = r[k] === true; });
-    rec.coverCount = Number.isFinite(Number(r.coverCount)) ? Number(r.coverCount) : (rec.c1 ? 1 : 0) + (rec.c2 ? 1 : 0) + (rec.c3 ? 1 : 0) + (rec.c4 ? 1 : 0);
+    rec.coverCount = getRecordCoverCount(r);
     return rec;
 }
 
@@ -540,7 +536,7 @@ function mergeImportedHistory(items) {
     Object.keys(newByDate).forEach(date => {
         const t = newByDate[date];
         t.records.sort((a, b) => b.total - a.total);
-        if (t.isNew) updates['bowling_history/' + t.key] = { id: t.id, date: t.date, records: t.records };
+        if (t.isNew) updates['bowling_history/' + t.key] = { id: t.id, date: t.date, matchType: t.matchType || recordMatchType(t), records: t.records };
         else updates[`bowling_history/${t.key}/records`] = t.records;
     });
 
@@ -654,7 +650,7 @@ function populateStatPlayerSelect() {
     const set = new Set();
     players.forEach(p => { if (p && p.name && !isMemberHidden(p.name)) set.add(String(p.name).trim()); });
     history.forEach(h => { if (h && h.records) h.records.forEach(r => { if (r && r.name && !isMemberHidden(r.name)) set.add(String(r.name).trim()); }); });
-    allPlayerNames = Array.from(set).sort();
+    allPlayerNames = Array.from(set).sort((a,b)=>a.localeCompare(b,'ko'));
     filterStatPlayerDropdown(false);
 }
 
@@ -750,7 +746,7 @@ function renderIndividualStats() {
                 totalGames += stats.validGames;
             }
             [r.g1, r.g2, r.g3, r.g4].forEach(g => { if (parseFloat(g) > high) high = parseFloat(g); });
-            covers += (r.coverCount !== undefined ? r.coverCount : ((r.c1 ? 1 : 0) + (r.c2 ? 1 : 0) + (r.c3 ? 1 : 0) + (r.c4 ? 1 : 0)));
+            covers += getRecordCoverCount(r);
             return stats.avg;
         }
         return null;
@@ -780,7 +776,8 @@ function getClubStatsArrayData() {
         const cleanName = String(r.name || '').trim();
         if (!cleanName || isMemberHidden(cleanName)) return;
         const stats = getAccurateRecordStats(r);
-        if (!map[cleanName]) map[cleanName] = { name: cleanName, sumTotal: 0, high: 0, low: 999, games: 0 };
+        if (!map[cleanName]) map[cleanName] = { name: cleanName, sumTotal: 0, high: 0, low: 999, games: 0, covers: 0 };
+        map[cleanName].covers += getRecordCoverCount(r);
         if (stats.validGames > 0) {
             map[cleanName].sumTotal += stats.total;
         }
@@ -800,7 +797,7 @@ function getClubStatsArrayData() {
         high: item.high,
         low: item.low === 999 ? 0 : item.low,
         diff: (item.high > 0 && item.low !== 999) ? (item.high - item.low) : 0,
-        games: item.games
+        games: item.games, covers: item.covers
     }));
 
     arr.sort((a, b) => b.avg - a.avg || b.games - a.games);
@@ -810,7 +807,7 @@ function getClubStatsArrayData() {
         const col = currentSortColumn === 'rank' ? 'rank' : currentSortColumn;
         const vA = a[col], vB = b[col];
         return typeof vA === 'string'
-            ? (currentSortDirection === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA))
+            ? (currentSortDirection === 'asc' ? vA.localeCompare(vB,'ko') : vB.localeCompare(vA,'ko'))
             : (currentSortDirection === 'asc' ? vA - vB : vB - vA);
     });
     return { clubStatsArray: arr, startMonth: startM, endMonth: endM };
@@ -827,7 +824,7 @@ function renderClubStatsTable() {
     const tbody = document.getElementById('clubStatsTableBody');
     if (!tbody) return;
     renderClubStatsMobile(clubStatsArray);
-    if (clubStatsArray.length === 0) return tbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; color: #94a3b8;">데이터 없음</td></tr>`;
+    if (clubStatsArray.length === 0) return tbody.innerHTML = `<tr><td colspan="8" style="padding: 20px; color: #94a3b8;">데이터 없음</td></tr>`;
     tbody.innerHTML = clubStatsArray.map((item) => `
         <tr>
             <td><strong>${item.rank}위</strong></td>
@@ -836,7 +833,7 @@ function renderClubStatsTable() {
             <td style="color: #16a34a; font-weight: bold;">${item.high}</td>
             <td style="color: #ef4444; font-weight: bold;">${item.low}</td>
             <td>${item.diff}</td>
-            <td>${item.games}</td>
+            <td>${item.games}</td><td>${item.covers}회</td>
         </tr>
     `).join('');
 }
@@ -878,14 +875,14 @@ function saveMemberFilterSettings() {
 function exportClubStatsExcel() {
     const { clubStatsArray } = getClubStatsArrayData();
     if (clubStatsArray.length === 0) return;
-    let csv = '\uFEFF' + "순위,이름,에버리지,High,Low,편차,게임수\n";
-    clubStatsArray.forEach((item) => { csv += [`${item.rank}위`, item.name, item.avg, item.high, item.low, item.diff, item.games].map(csvEscape).join(',') + '\n'; });
+    let csv = '\uFEFF' + "순위,이름,에버리지,High,Low,편차,게임수,올커버\n";
+    clubStatsArray.forEach((item) => { csv += [`${item.rank}위`, item.name, item.avg, item.high, item.low, item.diff, item.games, item.covers].map(csvEscape).join(',') + '\n'; });
     downloadBlob(csv, '클럽통계.csv', 'text/csv;charset=utf-8;');
 }
 
 function sortClubStatsMobile(value) {
     const [col, direction] = value.split(':');
-    if (!['rank','name','avg','high','low','diff','games'].includes(col) || !['asc','desc'].includes(direction)) return;
+    if (!['rank','name','avg','high','low','diff','games','covers'].includes(col) || !['asc','desc'].includes(direction)) return;
     currentSortColumn = col;
     currentSortDirection = direction;
     renderClubStatsTable();
@@ -903,6 +900,6 @@ function renderClubStatsMobile(items) {
     }
     container.innerHTML = items.map(r =>
         '<article class="mobile-stat-card"><div class="mobile-stat-top"><span class="mobile-rank">' + r.rank + '위</span><strong>' + escapeHtml(r.name) + '</strong><div><small>에버</small><b>' + r.avg.toFixed(1) + '</b></div></div>' +
-        '<div class="mobile-stat-metrics"><div><small>High</small><b>' + r.high + '</b></div><div><small>Low</small><b>' + r.low + '</b></div><div><small>편차</small><b>' + r.diff + '</b></div><div><small>게임</small><b>' + r.games + '</b></div></div></article>'
+        '<div class="mobile-stat-metrics"><div><small>High</small><b>' + r.high + '</b></div><div><small>Low</small><b>' + r.low + '</b></div><div><small>편차</small><b>' + r.diff + '</b></div><div><small>게임</small><b>' + r.games + '</b></div><div><small>올커버</small><b>' + r.covers + '회</b></div></div></article>'
     ).join('');
 }
