@@ -661,6 +661,7 @@ function startMemberListeners() {
             return (Number(b.id) || 0) - (Number(a.id) || 0);
         });
         if (editingNoticeKey === null) renderClubNotices();
+        if (typeof renderHomeDashboard === "function") renderHomeDashboard();
     }, warn('notices'));
 
     db.ref('bowling_players').on('value', (snapshot) => {
@@ -687,6 +688,7 @@ function startMemberListeners() {
         renderPlayerList();
         if (editingHistoryIds.size === 0) filterHistory();
         updateStatistics();
+        if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
         document.getElementById('loadingMsg').style.display = 'none';
     }, warn('history'));
 
@@ -729,6 +731,7 @@ function startMemberListeners() {
 
     db.ref('bowling_matchActive').on('value', (snapshot) => {
         const isActive = snapshot.val();
+        if (typeof setHomeMatchActive === 'function') setHomeMatchActive(!!isActive);
         if (isActive) {
             db.ref('bowling_activePlayers').once('value', (snap) => {
                 const activeList = snapToList(snap);
@@ -797,6 +800,7 @@ function checkAuthAndRender() {
         document.getElementById('mainContainer').style.display = 'block';
         document.getElementById('userInfoDisplay').innerText = `(${currentUser.name})`;
         updateAuthUI();
+        if (typeof renderHomeDashboard === "function") renderHomeDashboard();
         return;
     }
 
@@ -872,9 +876,12 @@ function updateAuthUI() {
 
 function switchTab(tabId, btnElement) {
     document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
-    document.querySelectorAll('.nav-tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.nav-tab-btn').forEach(btn => { btn.classList.remove('active'); btn.removeAttribute('aria-current'); });
     document.getElementById(tabId).classList.add('active');
     btnElement.classList.add('active');
+    btnElement.setAttribute('aria-current', 'page');
+    if (tabId === 'home-tab' && typeof renderHomeDashboard === 'function') renderHomeDashboard();
+    window.scrollTo(0, 0);
     if (tabId === 'history-tab') { flushStatistics(); if (document.getElementById('growthStatView')?.style.display === 'block' && typeof renderGrowthStats === 'function') renderGrowthStats(); }
     if (tabId === 'notice-tab' && typeof renderEventCalendar === 'function') renderEventCalendar();
 }
