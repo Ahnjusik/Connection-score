@@ -484,3 +484,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 .access-row button { font-size:11px; padding:7px 8px; }
 .home-kakao:not([hidden]) { display:block; text-decoration:none; color:#2a2114; background:#fee500; border-radius:10px; padding:12px; margin:0 0 12px; text-align:center; font-weight:700; font-size:13px; }
 .mobile-stat-metrics {grid-template-columns:repeat(5,minmax(0,1fr));}
+.team-edit-controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#laterGameModeControls { align-items:center; gap:8px; width:100%; }
+#laterGameMode { max-width:240px; }
