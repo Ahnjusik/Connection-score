@@ -154,7 +154,7 @@ document.addEventListener('paste', async (e) => {
     }
 });
 
-function findNotice(key) { return clubNotices.find(n => n._key === key); }
+function findNotice(key) { return clubNotices.find(n => n._key === key) || (typeof findCalendarEvent === 'function' ? findCalendarEvent(key) : null); }
 
 function publishClubNotice() {
     checkAdminAndExecute(async () => {
@@ -165,6 +165,9 @@ function publishClubNotice() {
         const sendPush = document.getElementById('sendNoticePushChk').checked;
 
         if (!title || !body) return alert('제목과 내용을 모두 입력해주세요.');
+        let eventFields;
+        try { eventFields = typeof readNoticeEventFields === 'function' ? readNoticeEventFields('notice', '') : {}; } catch (err) { return alert(err.message); }
+        if (category === '행사 일정' && !eventFields.eventDate) return alert('행사 날짜를 선택해주세요.');
 
         const today = new Date();
         const createdAt = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')} ${String(today.getHours()).padStart(2, '0')}:${String(today.getMinutes()).padStart(2, '0')}`;
@@ -172,7 +175,7 @@ function publishClubNotice() {
         const imagesCopy = draftNoticeImages.filter(isSafeImageSrc);
         const newRef = db.ref('bowling_notices').push();
         const newItem = {
-            id: Date.now(), category, title, body, isPinned,
+            id: Date.now(), category, title, body, isPinned, ...eventFields,
             imageData: imagesCopy[0] || '',
             author: currentUser.name,
             createdAt
@@ -185,6 +188,7 @@ function publishClubNotice() {
 
         document.getElementById('noticeTitle').value = '';
         document.getElementById('noticeBody').value = '';
+        if (typeof clearNoticeEventFields === 'function') clearNoticeEventFields();
         if (document.getElementById('pinNoticeChk')) document.getElementById('pinNoticeChk').checked = false;
         clearNoticeDraftImages();
 
@@ -228,11 +232,14 @@ function saveEditedClubNotice(key) {
         const sendPush = document.getElementById(`editNoticePush_${key}`)?.checked || false;
 
         if (!title || !body) return alert('제목과 내용을 모두 입력해주세요.');
+        let eventFields;
+        try { eventFields = typeof readNoticeEventFields === 'function' ? readNoticeEventFields('editNotice', '_' + key) : {}; } catch (err) { return alert(err.message); }
+        if (category === '행사 일정' && !eventFields.eventDate) return alert('행사 날짜를 선택해주세요.');
 
         const imgs = editingNoticeImages.filter(isSafeImageSrc);
         try {
             await db.ref('bowling_notices/' + key).update({
-                category, title, body, isPinned,
+                category, title, body, isPinned, ...eventFields,
                 images: imgs.length > 0 ? imgs : null,
                 imageData: imgs[0] || '',
                 updatedAt: new Date().toLocaleString()
@@ -276,11 +283,22 @@ function openNoticeImagePopup(src) {
 function renderClubNotices() {
     const container = document.getElementById('clubNoticeListContainer');
     if (!container) return;
-    if (!clubNotices || clubNotices.length === 0) {
+    // Keep unsaved editor values when image previews or admin UI re-render.
+    const editFields = ['Cat','Title','Body','EventDate','EventTime','EventLocation','EventUrl','Pin','Push'];
+    const savedDraft = {};
+    if (editingNoticeKey && isAdmin) editFields.forEach(field => {
+        const el = document.getElementById('editNotice' + field + '_' + editingNoticeKey);
+        if (el) savedDraft[field] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    if (typeof renderEventCalendar === 'function') renderEventCalendar();
+    const feed = [...(clubNotices || [])];
+    const editing = editingNoticeKey && typeof findCalendarEvent === 'function' && findCalendarEvent(editingNoticeKey);
+    if (editing && !feed.some(n => n._key === editingNoticeKey)) feed.unshift(editing);
+    if (feed.length === 0) {
         container.innerHTML = `<div class="empty-stats">등록된 공지사항이나 일정이 없습니다.</div>`;
         return;
     }
-    container.innerHTML = clubNotices.map(n => {
+    container.innerHTML = feed.map(n => {
         const key = escapeHtml(n._key);
         const isEditing = isAdmin && (editingNoticeKey === n._key);
         const pinClass = n.isPinned ? 'pinned' : '';
@@ -293,10 +311,12 @@ function renderClubNotices() {
                         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                             <select id="editNoticeCat_${key}" style="width: auto; min-width: 110px; font-size: 12px;">
                                 <option value="정모 일정" ${n.category === '정모 일정' ? 'selected' : ''}>📅 정모 일정</option>
+                                <option value="행사 일정" ${n.category === '행사 일정' ? 'selected' : ''}>🎳 행사 일정</option>
                                 <option value="공지사항" ${n.category === '공지사항' ? 'selected' : ''}>📢 공지사항</option>
                             </select>
                             <input type="text" id="editNoticeTitle_${key}" value="${escapeHtml(n.title)}" style="flex: 1; min-width: 160px; font-size: 13px;">
                         </div>
+                        ${typeof renderCalendarEditFields === 'function' ? renderCalendarEditFields(n, key) : ''}
                         <textarea id="editNoticeBody_${key}" rows="3" style="font-size: 13px;">${escapeHtml(n.body)}</textarea>
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; background: white; padding: 6px 8px; border-radius: 6px; border: 1px dashed #93c5fd;">
                             <span>🖼️ 사진 추가/붙여넣기(Ctrl+V):</span>
@@ -347,6 +367,7 @@ function renderClubNotices() {
                         ${isAdmin ? `<button type="button" class="delete-btn" data-act="notice-delete" data-key="${key}">삭제</button>` : ''}
                     </div>
                 </div>
+                ${typeof renderNoticeEventMetadata === 'function' ? renderNoticeEventMetadata(n) : ''}
                 <div style="white-space: pre-line; color: #334155; line-height: 1.45;">${escapeHtml(n.body)}</div>
                 ${noticeImgs.length > 0 ? `
                     <div class="notice-img-grid">
@@ -356,4 +377,8 @@ function renderClubNotices() {
             </div>
         `;
     }).join('');
+    Object.entries(savedDraft).forEach(([field, value]) => {
+        const el = document.getElementById('editNotice' + field + '_' + editingNoticeKey);
+        if (el) { if (el.type === 'checkbox') el.checked = value; else el.value = value; }
+    });
 }

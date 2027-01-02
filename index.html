@@ -13,7 +13,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20270102-calendar">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -208,16 +208,28 @@
 
     <!-- 탭 2: 공지 & 정모 일정 -->
     <div id="notice-tab" class="tab-content">
+        <section class="card event-overview" aria-labelledby="eventOverviewTitle">
+            <div class="event-head"><div><h3 id="eventOverviewTitle">커넥션 행사 일정</h3><p>이번 달과 다음 달의 모임을 확인하세요.</p></div><button type="button" onclick="openEventCalendar()" class="event-calendar-btn">연간 달력 ▦</button></div>
+            <div id="upcomingEventGrid" class="event-upcoming-grid" aria-live="polite"><p class="event-muted">일정을 불러오는 중입니다.</p></div>
+            <a id="clubSomoimLink" class="event-external-link" href="https://www.somoim.co.kr/031e6264-03be-11f0-9f13-0a66b6f59c091" target="_blank" rel="noopener noreferrer">커넥션 소모임 바로가기 ↗</a>
+        </section>
         <div class="card" id="adminNoticeComposeCard" style="display: none; border: 1px solid #bfdbfe; background: #eff6ff;">
             <h3 style="margin-top: 0; font-size: 15px; color: #1e40af;">📣 [관리자] 공지사항 / 정모 일정 등록 & 전체 푸시</h3>
             <div style="display: flex; flex-direction: column; gap: 8px;">
                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                     <select id="noticeCategory" style="width: auto; min-width: 110px; font-size: 13px;">
                         <option value="정모 일정">📅 정모 일정</option>
+                        <option value="행사 일정">🎳 행사 일정</option>
                         <option value="공지사항">📢 공지사항</option>
                     </select>
                     <input type="text" id="noticeTitle" placeholder="제목 (예: 11월 4주차 정기모임 안내)" style="flex: 1; min-width: 180px;">
                 </div>
+                <fieldset class="event-fields"><legend>달력에 등록할 행사 정보 (선택)</legend>
+                    <label>행사 날짜<input type="date" id="noticeEventDate" min="2000-01-01" max="2099-12-31"></label>
+                    <label>시작 시간<input type="time" id="noticeEventTime"></label>
+                    <label>장소<input type="text" id="noticeEventLocation" maxlength="100" placeholder="볼링장 또는 장소"></label>
+                    <label>소모임 공유 링크<input type="url" id="noticeEventUrl" maxlength="1000" placeholder="https://..."></label>
+                </fieldset>
                 <textarea id="noticeBody" rows="3" placeholder="내용을 입력하세요 (일시, 볼링장, 오일 패턴, 전달사항 등)"></textarea>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #ffffff; border: 1px dashed #93c5fd; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #334155;">
                     <span>🖼️ <strong>사진 추가 (여러 장 가능):</strong> <strong>Ctrl+V</strong>로 계속 붙여넣거나 여러 파일 선택</span>
@@ -250,10 +262,11 @@
     <!-- 탭 3: 역대 기록 & 통계 -->
     <div id="history-tab" class="tab-content">
         <div class="card">
-            <h3 style="margin-top: 0; font-size: 15px;">📊 종합 통계 및 분석</h3>
-            <div class="team-mode-bar">
-                <label><input type="radio" name="statMode" value="team" checked onchange="toggleStatMode()"> 👥 팀 전체 통계</label>
-                <label><input type="radio" name="statMode" value="individual" onchange="toggleStatMode()"> 👤 개인별 통계</label>
+            <h3 class="stats-heading">클럽 통계</h3>
+            <div class="team-mode-bar stats-mode-bar">
+                <label><input type="radio" name="statMode" value="team" checked onchange="toggleStatMode()"> 팀 통계</label>
+                <label><input type="radio" name="statMode" value="individual" onchange="toggleStatMode()"> 개인 통계</label>
+                <label><input type="radio" name="statMode" value="growth" onchange="toggleStatMode()"> 에버 성장률</label>
             </div>
 
             <div id="teamStatView">
@@ -324,7 +337,13 @@
 
                     <h4 style="font-size: 13px; margin-top: 15px; color:#334155;">🎳 클럽원 전체 순위표</h4>
                     <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">💡 항목을 클릭하면 정렬됩니다.</div>
-                    <div style="overflow-x: auto;">
+                    <div class="club-stats-mobile">
+                        <label>정렬<select id="clubStatsMobileSort" onchange="sortClubStatsMobile(this.value)">
+                            <option value="rank:asc">에버 순위</option><option value="name:asc">이름</option><option value="avg:desc">에버 높은 순</option><option value="high:desc">High 높은 순</option><option value="low:asc">Low 낮은 순</option><option value="diff:asc">편차 작은 순</option><option value="games:desc">게임 많은 순</option>
+                        </select></label>
+                        <div id="clubStatsMobileList"></div>
+                    </div>
+                    <div class="club-stats-table-wrap" style="overflow-x: auto;">
                         <table class="score-table" id="clubStatsTable">
                             <thead>
                                 <tr>
@@ -343,6 +362,17 @@
                 </div>
                 <div id="emptyIndivStats" class="empty-stats" style="display:none;">선수를 선택해주세요.</div>
             </div>
+            <section id="growthStatView" style="display:none;" aria-labelledby="growthHeading">
+                <div class="growth-header"><h3 id="growthHeading">에버리지 성장률</h3><p>두 기간을 직접 선택하고 에버리지 상승률과 상승 점수를 비교하세요.</p></div>
+                <div class="growth-controls">
+                    <div class="growth-date-group"><strong>기준 기간</strong><label>시작 월<input type="month" id="growthBaseStart" onchange="renderGrowthStats()"></label><label>종료 월<input type="month" id="growthBaseEnd" onchange="renderGrowthStats()"></label></div>
+                    <div class="growth-date-group"><strong>비교 기간</strong><label>시작 월<input type="month" id="growthRecentStart" onchange="renderGrowthStats()"></label><label>종료 월<input type="month" id="growthRecentEnd" onchange="renderGrowthStats()"></label></div>
+                    <label>기간별 최소 게임<select id="growthMinGames" onchange="renderGrowthStats()"><option value="4">4게임</option><option value="8" selected>8게임</option><option value="12">12게임</option><option value="16">16게임</option></select></label>
+                    <label>정렬<select id="growthSort" onchange="renderGrowthStats()"><option value="rate">상승률(%)</option><option value="points">상승 점수</option></select></label>
+                </div>
+                <div id="growthPeriodSummary" class="growth-period-summary"></div>
+                <div id="growthRanking" class="growth-ranking" aria-live="polite"></div>
+            </section>
         </div>
 
         <div class="card">
@@ -437,10 +467,19 @@
     </div>
 </div>
 
-<script src="js/state.js"></script>
+<dialog id="eventCalendarDialog" class="event-calendar-dialog" aria-labelledby="eventCalendarTitle">
+    <div class="event-calendar-top"><div><h2 id="eventCalendarTitle">연간 행사 달력</h2><p>월을 선택해 자세한 일정을 확인하세요.</p></div><button type="button" class="secondary" onclick="closeEventCalendar()" aria-label="달력 닫기">닫기</button></div>
+    <div class="event-year-nav"><button type="button" onclick="moveEventCalendarYear(-1)" aria-label="이전 연도">‹</button><strong id="eventCalendarYear"></strong><button type="button" onclick="moveEventCalendarYear(1)" aria-label="다음 연도">›</button></div>
+    <div id="eventCalendarMonths" class="event-month-grid"></div>
+    <section id="eventMonthDetails" class="event-month-details" aria-live="polite"></section>
+</dialog>
+
+<script src="js/state.js?v=20270102-calendar"></script>
 <script src="js/match.js"></script>
-<script src="js/notices.js"></script>
-<script src="js/stats.js"></script>
+<script src="js/notices.js?v=20270102-calendar"></script>
+<script src="js/calendar.js?v=20270102-calendar"></script>
+<script src="js/stats.js?v=20270102-calendar"></script>
+<script src="js/growth.js?v=20270102-calendar"></script>
 
 </body>
 </html>

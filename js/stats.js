@@ -347,7 +347,7 @@ function renderHistory(dataToRender = history) {
             </div>
             ${addMemberPanel}
             <div style="overflow-x: auto;">
-                <table class="score-table" style="background: white;">
+                <table class="score-table ${isEditing ? '' : 'history-mobile-table'}" style="background: white;">
                     <thead><tr><th>순위</th><th>이름</th><th>1G</th><th>2G</th><th>3G</th><th>4G</th><th>총점</th><th>에버</th>${isEditing ? '<th>관리</th>' : ''}</tr></thead>
                     <tbody>${rows.map(({ rid, r, isNew }, i) => {
                         const stats = getAccurateRecordStats(r);
@@ -626,7 +626,9 @@ function toggleStatMode() {
     const mode = document.querySelector('input[name="statMode"]:checked').value;
     document.getElementById('teamStatView').style.display = mode === 'team' ? 'block' : 'none';
     document.getElementById('individualStatView').style.display = mode === 'individual' ? 'block' : 'none';
-    if (mode === 'team') renderTeamStats(); else renderIndividualStats();
+    const growthView = document.getElementById('growthStatView');
+    if (growthView) growthView.style.display = mode === 'growth' ? 'block' : 'none';
+    if (mode === 'team') renderTeamStats(); else if (mode === 'individual') renderIndividualStats(); else if (typeof renderGrowthStats === 'function') renderGrowthStats();
 }
 
 function isHistoryTabActive() {
@@ -699,7 +701,7 @@ function renderTeamStats() {
     if (teamAvgChartInstance) teamAvgChartInstance.destroy();
     teamAvgChartInstance = new Chart(document.getElementById('teamAvgChart').getContext('2d'), {
         type: 'line', data: { labels: chrono.map(h => String(h.date).split(' ')[0]), datasets: [{ label: '팀 평균', data: teamAvgs, borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', fill: true }] },
-        options: { responsive: true, maintainAspectRatio: false }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0 } } }, elements: { point: { radius: 2, hoverRadius: 5 }, line: { tension: 0.2 } } }
     });
 
     const startM = document.getElementById('attendStartMonth').value, endM = document.getElementById('attendEndMonth').value;
@@ -715,12 +717,12 @@ function renderTeamStats() {
 
     document.getElementById('attendanceChartTitle').innerText = showAll ? '🏆 멤버별 출석률 (전체)' : '🏆 멤버별 출석률 (Top 10)';
     if (!showAll) sortedAttend = sortedAttend.slice(0, 10);
-    document.getElementById('attendanceChartWrapper').style.height = (showAll && sortedAttend.length > 10) ? `${Math.max(240, sortedAttend.length * 28)}px` : '240px';
+    document.getElementById('attendanceChartWrapper').style.height = `${Math.max(220, sortedAttend.length * 32 + 38)}px`;
 
     if (attendanceChartInstance) attendanceChartInstance.destroy();
     attendanceChartInstance = new Chart(document.getElementById('attendanceChart').getContext('2d'), {
         type: 'bar', data: { labels: sortedAttend.map(a => a.name), datasets: [{ label: '출석', data: sortedAttend.map(a => a.count), backgroundColor: '#16a34a' }] },
-        options: { responsive: true, maintainAspectRatio: false, indexAxis: showAll && sortedAttend.length > 10 ? 'y' : 'x', scales: { x: { beginAtZero: true }, y: { beginAtZero: true } } }
+        options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } } }
     });
 }
 
@@ -763,7 +765,7 @@ function renderIndividualStats() {
     if (indivAvgChartInstance) indivAvgChartInstance.destroy();
     indivAvgChartInstance = new Chart(document.getElementById('indivAvgChart').getContext('2d'), {
         type: 'line', data: { labels: chrono.map(h => String(h.date).split(' ')[0]), datasets: [{ label: `${name} 에버`, data: avgs, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)', fill: true, spanGaps: true }] },
-        options: { responsive: true, maintainAspectRatio: false }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0 } } }, elements: { point: { radius: 2, hoverRadius: 5 }, line: { tension: 0.2 } } }
     });
 
     renderClubStatsTable();
@@ -824,6 +826,7 @@ function renderClubStatsTable() {
     const { clubStatsArray } = getClubStatsArrayData();
     const tbody = document.getElementById('clubStatsTableBody');
     if (!tbody) return;
+    renderClubStatsMobile(clubStatsArray);
     if (clubStatsArray.length === 0) return tbody.innerHTML = `<tr><td colspan="7" style="padding: 20px; color: #94a3b8;">데이터 없음</td></tr>`;
     tbody.innerHTML = clubStatsArray.map((item) => `
         <tr>
@@ -878,4 +881,28 @@ function exportClubStatsExcel() {
     let csv = '\uFEFF' + "순위,이름,에버리지,High,Low,편차,게임수\n";
     clubStatsArray.forEach((item) => { csv += [`${item.rank}위`, item.name, item.avg, item.high, item.low, item.diff, item.games].map(csvEscape).join(',') + '\n'; });
     downloadBlob(csv, '클럽통계.csv', 'text/csv;charset=utf-8;');
+}
+
+function sortClubStatsMobile(value) {
+    const [col, direction] = value.split(':');
+    if (!['rank','name','avg','high','low','diff','games'].includes(col) || !['asc','desc'].includes(direction)) return;
+    currentSortColumn = col;
+    currentSortDirection = direction;
+    renderClubStatsTable();
+}
+
+function renderClubStatsMobile(items) {
+    const container = document.getElementById('clubStatsMobileList');
+    const select = document.getElementById('clubStatsMobileSort');
+    if (!container) return;
+    const current = currentSortColumn + ':' + currentSortDirection;
+    if (select && Array.from(select.options).some(o => o.value === current)) select.value = current;
+    if (!items.length) {
+        container.innerHTML = '<div class="empty-stats">데이터 없음</div>';
+        return;
+    }
+    container.innerHTML = items.map(r =>
+        '<article class="mobile-stat-card"><div class="mobile-stat-top"><span class="mobile-rank">' + r.rank + '위</span><strong>' + escapeHtml(r.name) + '</strong><div><small>에버</small><b>' + r.avg.toFixed(1) + '</b></div></div>' +
+        '<div class="mobile-stat-metrics"><div><small>High</small><b>' + r.high + '</b></div><div><small>Low</small><b>' + r.low + '</b></div><div><small>편차</small><b>' + r.diff + '</b></div><div><small>게임</small><b>' + r.games + '</b></div></div></article>'
+    ).join('');
 }
