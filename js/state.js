@@ -663,8 +663,9 @@ function startMemberListeners() {
     const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
 
     if (typeof startEventCalendarListener === 'function') startEventCalendarListener();
+    if (typeof startClubKakaoListener === 'function') startClubKakaoListener();
     db.ref('bowling_notices').limitToLast(50).on('value', (snapshot) => {
-        clubNotices = snapToList(snapshot);
+        clubNotices = snapToList(snapshot).filter(n=>n._key !== '_clubLinks' && n.kind !== 'clubLinks');
         clubNotices.sort((a, b) => {
             const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
             if (pinDiff !== 0) return pinDiff;
