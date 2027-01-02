@@ -487,3 +487,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 .team-edit-controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 #laterGameModeControls { align-items:center; gap:8px; width:100%; }
 #laterGameMode { max-width:240px; }
+.admin-menu-content { max-width:680px; max-height:85vh; overflow-y:auto; }
+.admin-menu-section { margin:12px 0; padding:12px; border:1px solid var(--border-color); border-radius:12px; background:var(--card-bg); }
+.admin-menu-section h4 { margin:0 0 10px; font-size:14px; }
+.admin-field { display:flex; flex-direction:column; gap:6px; margin:12px 0; font-size:13px; font-weight:600; }
+.purge-warning { border:1px solid #dc2626; background:#fff1f2; color:#991b1b; border-radius:10px; padding:10px; font-size:13px; line-height:1.6; }
+[data-theme="dark"] .purge-warning {background:#4b252b;color:#fecaca;}
