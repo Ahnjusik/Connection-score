@@ -652,6 +652,7 @@ function startMemberListeners() {
     memberListenersStarted = true;
     const warn = (n) => (e) => console.warn(n + ' 읽기 실패:', e && e.code ? e.code : e);
 
+    if (typeof startEventCalendarListener === 'function') startEventCalendarListener();
     db.ref('bowling_notices').limitToLast(50).on('value', (snapshot) => {
         clubNotices = snapToList(snapshot);
         clubNotices.sort((a, b) => {
@@ -874,7 +875,8 @@ function switchTab(tabId, btnElement) {
     document.querySelectorAll('.nav-tab-btn').forEach(btn => btn.classList.remove('active'));
     document.getElementById(tabId).classList.add('active');
     btnElement.classList.add('active');
-    if (tabId === 'history-tab') flushStatistics();
+    if (tabId === 'history-tab') { flushStatistics(); if (document.getElementById('growthStatView')?.style.display === 'block' && typeof renderGrowthStats === 'function') renderGrowthStats(); }
+    if (tabId === 'notice-tab' && typeof renderEventCalendar === 'function') renderEventCalendar();
 }
 
 /* ================= 이벤트 위임 (인라인 onclick 제거) ================= */
