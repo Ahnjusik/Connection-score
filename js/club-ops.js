@@ -269,3 +269,116 @@ function adjustedTeamScores(teams) {
     });
 }
 
+
+/* Central administrator menu; regular members cannot open management dialogs. */
+function canManageClub() {
+    return !!(isAdmin && isApprovedMember && currentUser && hasAdminPrivilege(currentUser));
+}
+function canPurgeClubMember() {
+    return canManageClub() && isSuperAdmin && checkPrimaryAdmin(currentUser);
+}
+function closeAdminMenu() { document.getElementById('adminMenuModal').style.display='none'; }
+function openAdminMenu() {
+    if(!canManageClub())return;
+    renderMemberAccess();
+    document.getElementById('adminMenuModal').style.display='flex';
+}
+function closeManagementModals() {
+    for(const id of ['adminMenuModal','memberFilterModal','subAdminModal','pushConfigModal','purgeMemberModal']){
+        const el=document.getElementById(id); if(el)el.style.display='none';
+    }
+}
+function closePurgeMemberModal() {document.getElementById('purgeMemberModal').style.display='none';}
+function openPurgeMemberModal() {
+    if(!canPurgeClubMember()||!approvedUsersLoaded)return alert('기본 관리자만 사용할 수 있습니다. 회원 정보가 로딩되었는지 확인해주세요.');
+    const approved=new Set(approvalGroups(approvedUsers).map(([name])=>name));
+    const names=new Set();
+    players.forEach(p=>names.add(memberNameKey(p.name)));
+    history.forEach(h=>h.records.forEach(r=>names.add(memberNameKey(r.name))));
+    Object.keys(hiddenStatMembers).forEach(n=>names.add(memberNameKey(n)));
+    const members=[...names].filter(n=>n&&!approved.has(n)&&n!==memberNameKey(currentUser.name)).sort((a,b)=>a.localeCompare(b,'ko'));
+    const select=document.getElementById('purgeMemberSelect');
+    select.innerHTML='<option value="">탈퇴·미승인 회원 선택</option>'+members.map(n=>'<option value="'+escapeHtml(n)+'">'+escapeHtml(n)+'</option>').join('');
+    document.getElementById('purgeMemberConfirmName').value='';
+    updatePurgePreview();
+    closeAdminMenu();
+    document.getElementById('purgeMemberModal').style.display='flex';
+}
+function countPurgeRecords(meetings,name) {
+    let rows=0,games=0,dates=0;
+    for(const h of meetings){
+        const records=Array.isArray(h.records)?h.records:Object.values(h.records||{});
+        const matches=records.filter(r=>r&&memberNameKey(r.name)===name);
+        if(matches.length){dates++;rows+=matches.length;matches.forEach(r=>['g1','g2','g3','g4'].forEach(k=>{if(Number(r[k])>0)games++;}));}
+    }
+    return {rows,games,dates};
+}
+function updatePurgePreview(){
+    const name=memberNameKey(document.getElementById('purgeMemberSelect').value);
+    document.getElementById('purgeMemberConfirmName').value='';
+    const count=countPurgeRecords(history,name);
+    document.getElementById('purgeMemberPreview').textContent=name ? name+' · '+count.dates+'개 모임 / '+count.rows+'개 기록 / '+count.games+'게임 삭제 예정' : '승인된 회원은 먼저 접속 권한을 해제해야 합니다.';
+    document.getElementById('purgeMemberConfirmBtn').disabled=!name;
+}
+/* Pure transformation used inside a Realtime Database transaction. Only the target rows are removed. */
+function purgeHistoryForName(raw,name) {
+    if(!raw||typeof raw!=='object'||!name)return {value:raw,changed:false};
+    const next={...raw};let changed=false;
+    for(const [key,h] of Object.entries(raw)){
+        if(!h||typeof h!=='object'||!h.records||typeof h.records!=='object')continue;
+        const entries=Object.entries(h.records);
+        const matches=entries.filter(([,row])=>row&&memberNameKey(row.name)===name);
+        if(!matches.length)continue;
+        changed=true;
+        const kept=entries.filter(([,row])=>row&&memberNameKey(row.name)!==name);
+        if(!kept.length){delete next[key];continue;}
+        const records=Array.isArray(h.records)?kept.map(([,row])=>row):Object.fromEntries(kept);
+        next[key]={...h,records};
+    }
+    return {value:changed&&Object.keys(next).length===0?null:next,changed};
+}
+async function purgeSelectedMemberRecords() {
+    if(!canPurgeClubMember()||!approvedUsersLoaded)return;
+    const name=memberNameKey(document.getElementById('purgeMemberSelect').value);
+    const confirmName=memberNameKey(document.getElementById('purgeMemberConfirmName').value);
+    if(!name||name!==confirmName||name===memberNameKey(currentUser.name))return alert('삭제할 회원 이름을 정확히 입력해주세요.');
+    const button=document.getElementById('purgeMemberConfirmBtn');
+    if(button.disabled)return;
+    button.disabled=true;let historyRemoved=false;
+    try {
+        const [a,m,h,p,f]=await Promise.all([
+            db.ref('bowling_approvedKakaoIds').once('value'),db.ref('bowling_matchActive').once('value'),db.ref('bowling_history').once('value'),
+            db.ref('bowling_players').once('value'),db.ref('bowling_hiddenStatMembers').once('value')
+        ]);
+        if(!canPurgeClubMember())return;
+        if(m.val())return alert('경기가 진행 중입니다. 경기 종료 후 다시 시도해주세요.');
+        if(approvalGroups(a.val()).some(([n])=>n===name))return alert('승인된 계정이 남아 있습니다. 먼저 해당 회원의 접속 권한을 해제해주세요.');
+        const count=countPurgeRecords(snapToList(h),name);
+        const roster=snapToList(p).filter(row=>!row.isDummy&&memberNameKey(row.name)===name);
+        const filters=Object.keys(f.val()||{}).filter(n=>memberNameKey(n)===name);
+        if(!count.rows&&!roster.length&&!filters.length)return alert('삭제할 정보가 없습니다.');
+        if(!confirm(name+'님의 '+count.dates+'개 모임, '+count.rows+'개 점수 기록, '+count.games+'게임과 남은 참석 명부/통계 제외 설정을 영구 삭제합니다.\\n다른 회원 기록은 유지됩니다. 복구할 수 없습니다. 계속하시겠습니까?'))return;
+        const [a2,m2]=await Promise.all([db.ref('bowling_approvedKakaoIds').once('value'),db.ref('bowling_matchActive').once('value')]);
+        if(!canPurgeClubMember()||m2.val()||approvalGroups(a2.val()).some(([n])=>n===name))return alert('권한 또는 경기 상태가 변경되었습니다. 다시 확인해주세요.');
+        // Transaction protects other members against concurrent history edits.
+        if(count.rows){
+            const result=await db.ref('bowling_history').transaction(raw=>{
+                const transformed=purgeHistoryForName(raw,name);
+                return transformed.changed?transformed.value:undefined;
+            },undefined,false);
+            historyRemoved=result.committed;
+        }
+        // Account permission stays a separate operation. Only clean residual roster/stat filter paths.
+        const [a3,p3,f3]=await Promise.all([db.ref('bowling_approvedKakaoIds').once('value'),db.ref('bowling_players').once('value'),db.ref('bowling_hiddenStatMembers').once('value')]);
+        if(!canPurgeClubMember()||approvalGroups(a3.val()).some(([n])=>n===name))return alert('회원 상태가 변경되어 명부 정리를 중단했습니다. 과거 기록 삭제 여부를 확인해주세요.');
+        const updates={};
+        snapToList(p3).filter(row=>!row.isDummy&&memberNameKey(row.name)===name).forEach(row=>updates['bowling_players/'+row._key]=null);
+        Object.keys(f3.val()||{}).filter(n=>memberNameKey(n)===name).forEach(n=>updates['bowling_hiddenStatMembers/'+n]=null);
+        if(Object.keys(updates).length)await db.ref().update(updates);
+        closePurgeMemberModal();
+        alert(name+'님의 과거 기록 및 남은 명부를 정리했습니다. 통계가 다시 계산됩니다.');
+    }catch(err){
+        if(historyRemoved)alert('과거 경기 기록 삭제는 완료되었으나 명부 정리 중 오류가 발생했습니다. 관리자 메뉴에서 다시 확인해주세요.');
+        else dbErr(err);
+    }finally{button.disabled=false;}
+}

@@ -690,7 +690,7 @@ function startMemberListeners() {
         history = snapToList(snapshot)
             .filter(h => h.date && h.records)
             .map(h => {
-                if (!Array.isArray(h.records)) h.records = Object.values(h.records).filter(Boolean);
+                h.records = (Array.isArray(h.records) ? h.records : Object.values(h.records)).filter(Boolean);
                 return h;
             });
         history.sort((a, b) => dateSortKey(b).localeCompare(dateSortKey(a)) || (Number(b.id) || 0) - (Number(a.id) || 0));
@@ -714,6 +714,7 @@ function startMemberListeners() {
         });
         hiddenStatMembers = normalizedHidden;
         updateStatistics();
+        if (typeof renderHomeDashboard==='function')renderHomeDashboard();
     }, warn('hiddenStatMembers'));
 
     db.ref('bowling_teamCount').on('value', (snapshot) => {
@@ -847,6 +848,8 @@ function toggleAuthMode() {
 function updateAuthUI() {
     const indicator = document.getElementById('modeIndicator');
     const switchBtn = document.getElementById('authSwitchBtn');
+    const adminMenuBtn = document.getElementById('adminMenuBtn');
+    const purgeMemberBtn = document.getElementById('purgeMemberBtn');
     const adminControlCard = document.getElementById('adminControlCard');
     const adminDBControlCard = document.getElementById('adminDBControlCard');
     const adminNoticeComposeCard = document.getElementById('adminNoticeComposeCard');
@@ -867,6 +870,8 @@ function updateAuthUI() {
         switchBtn.innerText = "일반 전환";
         adminControlCard.style.display = 'block';
         adminDBControlCard.style.display = 'block';
+        adminMenuBtn.style.display = 'inline-block';
+        purgeMemberBtn.style.display = isSuperAdmin ? 'inline-block' : 'none';
         if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'block';
         if (saveRecordContainer) saveRecordContainer.style.display = 'block';
         if (cancelMatchBtn) cancelMatchBtn.style.display = 'inline-block';
@@ -879,6 +884,9 @@ function updateAuthUI() {
         if (canBeAdmin) switchBtn.innerText = "관리자 전환";
         adminControlCard.style.display = 'none';
         adminDBControlCard.style.display = 'none';
+        adminMenuBtn.style.display = 'none';
+        purgeMemberBtn.style.display = 'none';
+        if(typeof closeManagementModals === 'function')closeManagementModals();
         if (adminNoticeComposeCard) adminNoticeComposeCard.style.display = 'none';
         if (saveRecordContainer) saveRecordContainer.style.display = 'none';
         if (cancelMatchBtn) cancelMatchBtn.style.display = 'none';

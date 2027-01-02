@@ -31,11 +31,12 @@ function renderHomeDashboard() {
     el('homeMatchStatus').classList.toggle('is-live', homeMatchActive === true);
     el('homeMatchTitle').textContent = homeMatchActive ? '지금 진행 중인 '+(publishedTeamSettings.matchType || '경기') : '실시간 경기';
     el('homeMatchDescription').textContent = homeMatchActive === false ? '다음 정모에서 실시간 점수를 기록하세요.' : '라이브 점수판에서 경기 상황을 확인하세요.';
-    const stats = getHomeRecordStats(history, currentUser.name);
+    const hidden=isMemberHidden(currentUser.name);
+    const stats = getHomeRecordStats(hidden ? [] : history, currentUser.name);
     el('homeAverage').textContent = stats.average === null ? '—' : stats.average.toFixed(1);
     el('homeBest').textContent = stats.best === null ? '—' : stats.best;
     el('homeGames').textContent = stats.count || '—';
-    el('homeStatsHint').textContent = stats.count ? '저장된 전체 경기 기록 기준' : '표시할 개인 경기 기록이 아직 없습니다.';
+    el('homeStatsHint').textContent = hidden ? '통계 제외된 회원입니다.' : stats.count ? '저장된 전체 경기 기록 기준' : '표시할 개인 경기 기록이 아직 없습니다.';
     const events = el('homeEvents');
     const month = koreaCalendarMonth(), next = shiftClubMonth(month, 1);
     events.innerHTML = [[month,'이번 달'],[next,'다음 달']].map(([m,label]) =>
