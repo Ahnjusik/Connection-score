@@ -34,33 +34,133 @@ function openMyIndividualStats() {
     else select.selectedIndex = -1;
     toggleStatMode();
 }
+/* Names identify club members, not login credentials. Keep account UIDs intact until explicitly revoked. */
+function memberNameKey(name) { return String(name || '').normalize('NFC').trim(); }
+function rosterGroups(list) {
+    const groups=new Map();
+    for (const p of list) {
+        const name=memberNameKey(p.name);
+        // Intentional dummy/guest rows are separate participants.
+        const key=p.isDummy || !name ? 'row:'+p._key : 'member:'+name;
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(p);
+    }
+    return [...groups.values()];
+}
+function representativeRosterMember(group) {
+    const ordered=[...group].sort((a,b)=>(Number(b.id)||0)-(Number(a.id)||0)||String(b._key).localeCompare(String(a._key)));
+    const valid=ordered.find(p=>Number.isFinite(Number(p.score))&&Number(p.score)>0);
+    const keep=valid || ordered[0];
+    return {...keep,name:memberNameKey(keep.name),checked:group.some(p=>p.checked===true)};
+}
+function uniqueRoster(list) { return rosterGroups(list).map(representativeRosterMember); }
+function rosterRowsForKey(list,key) {
+    const group=rosterGroups(list).find(g=>g.some(p=>p._key===key));
+    return group||[];
+}
+function approvalGroups(map) {
+    const groups=new Map();
+    Object.entries(map||{}).forEach(([uid,name])=>{
+        const n=memberNameKey(name);
+        if (!n) return;
+        if(!groups.has(n))groups.set(n,[]);
+        groups.get(n).push(uid);
+    });
+    return [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ko'));
+}
 function renderMemberAccess() {
-    const section = document.getElementById('memberAccessSection');
-    if (!section) return;
-    const allowed = isAdmin && isSuperAdmin && isApprovedMember;
-    section.style.display = allowed ? 'block' : 'none';
-    const list = document.getElementById('memberAccessList');
-    if (!allowed) { list.textContent = ''; return; }
-    const entries = Object.entries(approvedUsers || {}).sort((a,b) => String(a[1]).localeCompare(String(b[1]),'ko'));
-    list.innerHTML = entries.length ? entries.map(([uid,name]) =>
-        '<div class="access-row"><strong>'+escapeHtml(name)+'</strong><span>'+
-        (uid === currentUser.uid ? '기본 관리자' : subAdmins[uid] === true ? '추가 관리자' : '승인 회원')+'</span>'+
-        (uid === currentUser.uid ? '' : '<button type="button" class="danger" data-act="revoke-access" data-uid="'+escapeHtml(uid)+'">접속 해제</button>')+'</div>').join('') : '<p class="home-muted">승인 회원을 불러오는 중입니다.</p>';
+    const section=document.getElementById('memberAccessSection');
+    if(!section)return;
+    const allowed=isAdmin&&isSuperAdmin&&isApprovedMember;
+    section.style.display=allowed?'block':'none';
+    const list=document.getElementById('memberAccessList');
+    if(!allowed){list.textContent='';return;}
+    const entries=approvalGroups(approvedUsers);
+    list.innerHTML=entries.length?entries.map(([name,uids])=>{
+        const self=uids.includes(currentUser.uid);
+        const admin=uids.some(uid=>subAdmins[uid]===true);
+        return '<div class="access-row"><strong>'+escapeHtml(name)+'</strong><span>'+
+            (self?'기본 관리자':admin?'추가 관리자':'승인 회원')+(uids.length>1?' · 계정 '+uids.length+'개':'')+'</span>'+
+            (self?'':'<button type="button" class="danger" data-act="revoke-access" data-uid="'+escapeHtml(uids[0])+'">접속 해제</button>')+'</div>';
+    }).join(''):'<p class="home-muted">승인 회원이 없습니다.</p>';
+    renderUnapprovedRoster();
+}
+function renderUnapprovedRoster() {
+    const container=document.getElementById('unapprovedRosterList');
+    if(!container)return;
+    const isReady=isAdmin&&isSuperAdmin&&isApprovedMember&&approvedUsersLoaded;
+    if(!isReady){container.textContent='';return;}
+    const names=new Set(approvalGroups(approvedUsers).map(([name])=>name));
+    const rows=uniqueRoster(players).filter(p=>!p.isDummy&&!names.has(memberNameKey(p.name))).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+    const selected=new Set([...container.querySelectorAll('input:checked')].map(e=>e.value));
+    container.innerHTML=rows.length?rows.map(p=>'<label class="access-row"><input type="checkbox" style="width:auto" value="'+escapeHtml(p.name)+'" '+(selected.has(p.name)?'checked':'')+'><strong>'+escapeHtml(p.name)+'</strong></label>').join(''):'<p class="home-muted">미승인 명부 회원이 없습니다.</p>';
+}
+async function removeSelectedUnapprovedRoster() {
+    if(!isAdmin||!isSuperAdmin||!isApprovedMember||!approvedUsersLoaded)return;
+    const names=new Set([...document.querySelectorAll('#unapprovedRosterList input:checked')].map(e=>memberNameKey(e.value)));
+    if(!names.size)return alert('제외할 회원을 선택해주세요.');
+    try{
+        const [a,p]=await Promise.all([db.ref('bowling_approvedKakaoIds').once('value'),db.ref('bowling_players').once('value')]);
+        const approved=new Set(approvalGroups(a.val()).map(([name])=>name));
+        const eligible=snapToList(p).filter(row=>!row.isDummy&&names.has(memberNameKey(row.name))&&!approved.has(memberNameKey(row.name)));
+        if(!eligible.length)return alert('제외할 미승인 회원이 없습니다.');
+        const distinct=[...new Set(eligible.map(row=>memberNameKey(row.name)))];
+        if(!confirm(distinct.join(', ')+'님을 참석 명부에서만 제외하시겠습니까? 과거 기록은 유지됩니다.'))return;
+        const updates={}; eligible.forEach(row=>updates['bowling_players/'+row._key]=null);
+        await db.ref().update(updates);
+        alert('선택한 회원을 참석 명부에서 제외했습니다.');
+    }catch(err){dbErr(err);}
+}
+async function cleanupDuplicateRoster(){
+    if(!isAdmin||!isApprovedMember)return;
+    try {
+        const ref=db.ref('bowling_players');
+        const snap=await ref.once('value');
+        const groups=rosterGroups(snapToList(snap)).filter(g=>g.length>1);
+        if(!groups.length)return alert('중복 회원이 없습니다.');
+        const labels=groups.map(g=>memberNameKey(g[0].name)+' ('+g.length+'개 → 1개)');
+        if(!confirm('중복 명부를 정리하시겠습니까?\n'+labels.join('\n')+'\n최근 유효한 기준 에버와 체크 상태를 유지하며 경기 기록·로그인 계정은 변경하지 않습니다.'))return;
+        // Reevaluate within the transaction; only approved candidate names are merged.
+        const target=new Set(groups.map(g=>memberNameKey(g[0].name)));
+        const result=await ref.transaction(raw=>{
+            if(!raw)return;
+            const rows=Object.entries(raw).filter(([,v])=>v&&typeof v==='object').map(([key,v])=>({...v,_key:key}));
+            const next={...raw};let changed=false;
+            for(const group of rosterGroups(rows)){
+                if(group.length<2||!target.has(memberNameKey(group[0].name)))continue;
+                const keep=representativeRosterMember(group);
+                const key=keep._key;
+                next[key]=stripMeta(keep);
+                group.forEach(p=>{if(p._key!==key)delete next[p._key];});
+                changed=true;
+            }
+            return changed?next:undefined;
+        },undefined,false);
+        alert(result.committed?'중복 회원 명부를 정리했습니다.':'이미 정리되었거나 변경된 명부가 없습니다.');
+    }catch(err){dbErr(err);}
 }
 async function revokeMemberAccess(uid) {
-    if (!isAdmin || !isSuperAdmin || !isApprovedMember || !currentUser || uid === currentUser.uid || !Object.prototype.hasOwnProperty.call(approvedUsers, uid)) return;
-    const name = approvedUsers[uid];
-    if (!confirm(name+'님의 접속 권한을 해제하시겠습니까?\n기록과 명부는 유지하며, 추가 관리자 권한·알림 토큰·승인 정보만 삭제합니다. 다시 가입하려면 관리자 승인이 필요합니다.')) return;
+    if(!isAdmin||!isSuperAdmin||!isApprovedMember||!currentUser||uid===currentUser.uid)return;
     try {
-        // Atomic: access and any elevated rights are removed together.
-        await db.ref().update({
-            ['bowling_approvedKakaoIds/'+uid]:null,
-            ['bowling_admins/'+uid]:null,
-            ['bowling_pendingApprovals/'+uid]:null,
-            ['bowling_fcmTokens/'+uid]:null
-        });
-        alert(name+'님의 접속 권한을 해제했습니다. 기록은 그대로 유지됩니다.');
-    } catch (err) { dbErr(err); }
+        const [a,p]=await Promise.all([db.ref('bowling_approvedKakaoIds').once('value'),db.ref('bowling_players').once('value')]);
+        const approved=a.val()||{};
+        if(!Object.prototype.hasOwnProperty.call(approved,uid))return alert('이미 접속 권한이 해제되었습니다.');
+        const name=memberNameKey(approved[uid]);
+        if(!name)return alert('회원 이름을 확인할 수 없습니다.');
+        const uids=Object.keys(approved).filter(id=>memberNameKey(approved[id])===name);
+        if(uids.includes(currentUser.uid))return alert('기본 관리자 계정과 동일한 이름의 권한은 해제할 수 없습니다.');
+        if(!confirm(name+'님의 모든 승인 계정('+uids.length+'개)과 참석 명부를 해제하시겠습니까?\n과거 경기 기록은 유지됩니다. 다시 가입하려면 관리자 승인이 필요합니다.'))return;
+        const updates={};
+        for(const id of uids){
+            updates['bowling_approvedKakaoIds/'+id]=null;
+            updates['bowling_admins/'+id]=null;
+            updates['bowling_pendingApprovals/'+id]=null;
+            updates['bowling_fcmTokens/'+id]=null;
+        }
+        snapToList(p).filter(row=>!row.isDummy&&memberNameKey(row.name)===name).forEach(row=>updates['bowling_players/'+row._key]=null);
+        await db.ref().update(updates);
+        alert(name+'님의 접속 권한과 참석 명부를 해제했습니다. 과거 경기 기록은 유지됩니다.');
+    }catch(err){dbErr(err);}
 }
 function validManualAssignments(assignments, roster, count) {
     if (!assignments || !roster.length || roster.length < count) return false;

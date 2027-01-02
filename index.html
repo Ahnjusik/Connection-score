@@ -170,7 +170,7 @@
                 <h4 style="margin-top: 0; color: #1e40af; font-size: 14px;">📥 신규 가입 대기 회원</h4>
                 <div id="pendingApprovalList" style="display: flex; flex-direction: column; gap: 6px;"></div>
             </div>
-            <details id="memberAccessSection" class="member-access" style="display:none"><summary>회원 접속 권한 관리 (기본 관리자)</summary><p class="home-muted">승인 권한과 추가 관리자 권한 및 알림 토큰만 제거합니다. 점수 기록과 회원명부는 유지됩니다.</p><div id="memberAccessList"></div></details>
+            <details id="memberAccessSection" class="member-access" style="display:none"><summary>회원 접속 권한 관리 (기본 관리자)</summary><p class="home-muted">접속 해제하면 같은 이름의 승인 계정과 참석 명부를 모두 제외합니다. 과거 경기 기록과 통계는 유지합니다.</p><div id="memberAccessList"></div><details><summary>미승인 명부 회원 확인</summary><p class="home-muted">기존 탈퇴 회원과 아직 가입하지 않은 회원이 함께 표시될 수 있습니다. 제외할 사람만 선택하세요.</p><div id="unapprovedRosterList"></div><button type="button" class="danger" onclick="removeSelectedUnapprovedRoster()">선택한 회원 명부 제외</button></details></details>
             <details class="member-access"><summary>카카오톡 단톡방 링크 설정</summary><p class="home-muted">승인된 회원에게만 표시됩니다.</p><input type="url" id="clubKakaoRoomInput" placeholder="https://open.kakao.com/o/..." autocomplete="off"><button type="button" onclick="saveClubKakaoLink()">저장</button></details>
 
             <div style="margin-bottom: 12px;">
@@ -219,7 +219,7 @@
                     <button type="button" onclick="toggleAll(false)" style="padding: 3px 6px; font-size: 11px; background: #64748b;">해제</button>
                 </div>
             </div>
-            <div class="player-list" id="playerListContainer"></div>
+            <button type="button" id="cleanupDuplicateRosterBtn" class="secondary" onclick="cleanupDuplicateRoster()" style="display:none;margin:5px 0;">중복 정리</button><div class="player-list" id="playerListContainer"></div>
             <label class="match-type-label">경기 유형<select id="matchTypeSelect"><option value="정기전">정기전</option><option value="고정번개">고정번개</option><option value="기타 경기">기타 경기</option></select></label>
             <div class="btn-container" style="margin-top: 15px;">
                 <button onclick="initMatch()" style="flex: 2; padding: 10px;">🚀 경기 시작 (화면 오픈)</button>
@@ -504,14 +504,14 @@
     <section id="eventMonthDetails" class="event-month-details" aria-live="polite"></section>
 </dialog>
 
-<script src="js/state.js?v=20270102-ops2"></script>
-<script src="js/match.js?v=20270102-ops2"></script>
+<script src="js/state.js?v=20270102-roster"></script>
+<script src="js/match.js?v=20270102-roster"></script>
 <script src="js/notices.js?v=20270102-ops2"></script>
 <script src="js/calendar.js?v=20270102-dashboard"></script>
-<script src="js/stats.js?v=20270102-ops2"></script>
+<script src="js/stats.js?v=20270102-roster"></script>
 <script src="js/growth.js?v=20270102-calendar"></script>
 
-<script src="js/club-ops.js?v=20270102-ops2"></script>
+<script src="js/club-ops.js?v=20270102-roster"></script>
 <script src="js/dashboard.js?v=20270102-ops2"></script>
 
 </body>

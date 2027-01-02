@@ -160,6 +160,7 @@ function addPlayer() {
         const name = nameInput.value.trim().slice(0, 20);
         let score = parseFloat(scoreInput.value);
         if (!name) return alert('이름을 입력해주세요.');
+        if (players.some(p=>!p.isDummy&&memberNameKey(p.name)===memberNameKey(name))) return alert('이미 등록된 회원입니다. 명부에서 기존 회원을 선택해주세요.');
 
         const isDummy = name.includes('더미') || name.includes('휴식') || name.includes('용병');
         const startMonth = document.getElementById('targetStartMonthSelect').value;
@@ -185,14 +186,17 @@ function updatePlayerScore(key, newScore) {
     if (!isAdmin) return;
     const parsed = parseFloat(newScore);
     if (!isNaN(parsed) && parsed >= 0) {
-        db.ref('bowling_players/' + key).update({ score: parsed, isAuto: false }).catch(dbErr);
+        const updates={}; rosterRowsForKey(players,key).forEach(p=>{updates['bowling_players/'+p._key+'/score']=parsed;updates['bowling_players/'+p._key+'/isAuto']=false;});
+        if(Object.keys(updates).length)db.ref().update(updates).catch(dbErr);
     }
 }
 
 function toggleCheck(key) {
     if (!isAdmin) return;
-    const p = findPlayer(key);
-    if (p) db.ref(`bowling_players/${key}/checked`).set(!p.checked).catch(dbErr);
+    const group=rosterRowsForKey(players,key);
+    const next=!group.some(p=>p.checked===true);
+    const updates={};group.forEach(p=>updates['bowling_players/'+p._key+'/checked']=next);
+    if(Object.keys(updates).length)db.ref().update(updates).catch(dbErr);
 }
 
 function toggleAll(status) {
@@ -210,7 +214,8 @@ function removePlayer(key) {
     checkAdminAndExecute(() => {
         if (confirm(`'${player.name}'님을 명부에서 삭제하시겠습니까? (접속 권한과 기록은 유지됩니다)`)) {
             // Roster removal is separate from account revocation.
-            db.ref('bowling_players/' + key).remove().catch(dbErr);
+            const updates={}; rosterRowsForKey(players,key).forEach(p=>updates['bowling_players/'+p._key]=null);
+            if(Object.keys(updates).length)db.ref().update(updates).catch(dbErr);
         }
     });
 }
@@ -225,10 +230,14 @@ function toggleExpandPlayerList() {
 
 function renderPlayerList() {
     const container = document.getElementById('playerListContainer');
-    const checked = players.filter(p => p.checked);
+    const roster=uniqueRoster(players);
+    const checked = roster.filter(p => p.checked);
     document.getElementById('selectedPlayerCount').textContent = checked.length + '명 (실회원 ' + checked.filter(p => !p.isDummy).length + '명)';
-    if (players.length === 0) return container.innerHTML = `<div class="empty-stats">등록된 회원이 없습니다.</div>`;
-    container.innerHTML = [...players].sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko')).map(p => {
+    const duplicates=players.length-roster.length;
+    const button=document.getElementById('cleanupDuplicateRosterBtn');
+    if (button) {button.style.display=duplicates?'inline-block':'none';button.textContent='중복 '+duplicates+'건 정리';}
+    if (roster.length === 0) return container.innerHTML = `<div class="empty-stats">등록된 회원이 없습니다.</div>`;
+    container.innerHTML = [...roster].sort((a,b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko')).map(p => {
         const key = escapeHtml(p._key);
         return `
         <div class="player-item">
@@ -260,7 +269,7 @@ function toggleTeamMode() {
 
 function initMatch() {
     checkAdminAndExecute(() => {
-        const activePlayers = players.filter(p => p.checked);
+        const activePlayers = uniqueRoster(players).filter(p => p.checked);
         if (activePlayers.length < 1) return alert('최소 1명 이상 체크해주세요.');
 
         currentGameTab=1;
